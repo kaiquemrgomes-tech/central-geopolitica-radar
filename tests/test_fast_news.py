@@ -36,3 +36,14 @@ class FastNewsTests(unittest.TestCase):
     def test_dedup_across_lanes(self):
         for key in ('revisado:petroleiro-exemplo','ataque:OM:impacto'):
             self.assertEqual(self.queue(self.row,{key:self.now}),[])
+
+    def test_osint_reviewed_report_stays_unconfirmed_and_has_no_link(self):
+        row=dict(self.row,independent=False,osint_reviewed=True,marker='💥',
+                 sources=['https://sh1n.org/tweets/example'])
+        result=self.queue(row)
+        self.assertEqual(len(result),1)
+        self.assertIn('⚡',result[0][1])
+        self.assertIn('Relato OSINT não confirmado:',result[0][1])
+        self.assertNotIn('href',result[0][1])
+        self.assertEqual(self.queue(dict(row,completed=False)),[])
+        self.assertEqual(self.queue(dict(row,osint_reviewed=False)),[])

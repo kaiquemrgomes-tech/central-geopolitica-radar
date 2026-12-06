@@ -34,16 +34,20 @@ def reviewed_fast(now, facts, verified_link, path=Path('ataques-revisados.json')
             continue
         if fact in facts or any(d in facts for d in duplicates):
             continue
-        if row.get('scope') not in SCOPES or row.get('completed') is not True or row.get('independent') is not True:
+        if row.get('scope') not in SCOPES or row.get('completed') is not True:
             continue
         at = row.get('event_at')
         if type(at) is not int or not now-DAY <= at <= now:
             continue
         sources = row.get('sources')
-        if not isinstance(sources, list) or len(sources) < 2 or not all(isinstance(s, str) for s in sources):
+        if not isinstance(sources, list) or not sources or not all(isinstance(s, str) and host(s) for s in sources):
             continue
         labels = [verified_link(url) for url in sources]
-        if len({host(url) for url in sources if host(url)}) < 2 or len({label for label in labels if label}) < 2 or not labels[0]:
+        confirmed = bool(row.get('independent') is True and
+                         len({host(url) for url in sources}) >= 2 and
+                         len({label for label in labels if label}) >= 2 and labels[0])
+        osint = row.get('osint_reviewed') is True
+        if not confirmed and not osint:
             continue
         codes = row.get('countries')
         body = row.get('text')
@@ -53,17 +57,21 @@ def reviewed_fast(now, facts, verified_link, path=Path('ataques-revisados.json')
             or marker not in {'⚡', '💥'} or not isinstance(body, str)
             or not body.strip() or '\n' in body or '\r' in body or re.search(r'https?://|<|>|\bFonte:', body, re.I)):
             continue
+        if not confirmed:
+            marker = '⚡'
         flags = [flag(c) for c in codes]
         prefix = marker.join(flags[:2])+''.join(flags[2:]) if len(flags)>1 else flags[0]+marker
         prefix += ' — '
         urgent = 'URGENTE: ' if row.get('urgent') is True else ''
-        label = labels[0]
-        if len((prefix+urgent+body+' Segundo '+label+'.').encode('utf-16-le'))//2>550:
+        label = labels[0] if confirmed else ''
+        qualifier = '' if confirmed else 'Relato OSINT não confirmado: '
+        if len((prefix+urgent+qualifier+body+(' Segundo '+label+'.' if confirmed else '')).encode('utf-16-le'))//2>550:
             continue
         article = html.escape(body)
         article = re.sub(r'\*\*([^*]+)\*\*', r'<b>\1</b>',article)
-        article = prefix+('<b>'+urgent.rstrip()+'</b> ' if urgent else '')+article
-        article += ' Segundo <a href="'+html.escape(sources[0],quote=True)+'">'+html.escape(label)+'</a>.'
+        article = prefix+('<b>'+urgent.rstrip()+'</b> ' if urgent else '')+qualifier+article
+        if confirmed:
+            article += ' Segundo <a href="'+html.escape(sources[0],quote=True)+'">'+html.escape(label)+'</a>.'
         valid.append((at, fact, article, duplicates))
     for _, fact, article, duplicates in sorted(valid, key=lambda x: (-x[0], x[1])):
         yield fact, article, duplicates
