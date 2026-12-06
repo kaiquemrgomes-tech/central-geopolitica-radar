@@ -1,0 +1,51 @@
+name: Atualização avulsa IRNA
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/noticia-avulsa-irna-20261206.yml']
+permissions:
+  contents: read
+jobs:
+  enviar:
+    if: github.run_attempt == 1 && github.run_number == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Publicar atualização autorizada
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          from bot import Telegram, Stop
+
+          url='https://t.me/irna_1313/482063'
+          caption=('🇮🇷⚡🇺🇸 — <b>Defesa Aérea do Irã diz ter derrubado drone americano em Ormuz</b>\n\n'
+                   'A Defesa Aérea iraniana afirma que um <b>MQM-170 Outlaw</b> caiu no mar. '
+                   'A <a href="'+url+'">IRNA</a> divulgou um vídeo junto ao relato. '
+                   'Não há confirmação independente da queda nem de que se trate do mesmo drone '
+                   'que a Guarda Revolucionária disse ter capturado intacto.')
+          try:
+              tg=Telegram()
+              chat=tg.call('getChat',{'chat_id':'@CentralGeopolitica'})
+              if chat.get('type')!='channel' or str(chat.get('username','')).lower()!='centralgeopolitica':
+                  raise Stop('Canal de destino não confirmado.')
+              reply={'message_id':132534,'allow_sending_without_reply':False}
+              details={'chat_id':chat['id'],'parse_mode':'HTML','reply_parameters':reply}
+              try:
+                  result=tg.call('copyMessage',{**details,'from_chat_id':'@irna_1313','message_id':482063,'caption':caption})
+                  kind='VIDEO_IRNA'
+              except Stop as e:
+                  if str(e) not in {'Telegram retornou HTTP 400.','Telegram retornou HTTP 403.'}:
+                      raise
+                  result=tg.call('sendMessage',{**details,'text':caption,'link_preview_options':{'url':url,'show_above_text':True}})
+                  kind='LINK_IRNA'
+              mid=result.get('message_id')
+              if not isinstance(mid,int):
+                  raise Stop('Publicação não confirmada; não reenviar sem checar.')
+              print('RESULTADO_IRNA='+kind+':'+str(mid))
+          except Stop as e:
+              raise SystemExit(str(e)) from None
+          PY
