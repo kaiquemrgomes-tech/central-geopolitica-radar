@@ -8,6 +8,7 @@ from editorial import flag
 from feeds import norm
 
 SCOPES = {'petroleiro', 'oriente-medio', 'russia-ucrania-europa'}
+INTL_SCOPES = {'internacional', 'defesa-internacional'}
 BR_SCOPES = {'brasil-politica', 'brasil-economia', 'brasil-defesa'}
 PRIMARY_BR = {'noticias.stf.jus.br', 'portal.stf.jus.br', 'stf.jus.br', 'camara.leg.br',
               'senado.leg.br', 'www12.senado.leg.br', 'ipea.gov.br'}
@@ -40,9 +41,12 @@ def reviewed_fast(now, facts, verified_link, path=Path('ataques-revisados.json')
             continue
         scope = row.get('scope')
         brazil = scope in BR_SCOPES
-        if scope not in SCOPES | BR_SCOPES or row.get('completed') is not True:
+        international = scope in INTL_SCOPES
+        if scope not in SCOPES | BR_SCOPES | INTL_SCOPES or row.get('completed') is not True:
             continue
         if brazil and row.get('major_national_impact') is not True:
+            continue
+        if international and row.get('major_international_impact') is not True:
             continue
         at = row.get('event_at')
         if type(at) is not int or not now-DAY <= at <= now:
@@ -59,15 +63,15 @@ def reviewed_fast(now, facts, verified_link, path=Path('ataques-revisados.json')
             confirmed = bool(labels[0] and (host(sources[0]) in PRIMARY_BR or (
                 host(sources[0]) == 'gov.br' and primary.path.startswith(('/fazenda/', '/defesa/', '/esg/'))
             )))
-        osint = not brazil and row.get('osint_reviewed') is True
+        osint = scope in SCOPES and row.get('osint_reviewed') is True
         if not confirmed and not osint:
             continue
         codes = row.get('countries')
         body = row.get('text')
-        marker = row.get('marker', '⚡')
+        marker = row.get('marker', '' if international else '⚡')
         if (not isinstance(codes, list) or len(codes) > 3 or len(codes) < 1
             or not all(isinstance(c, str) and re.fullmatch(r'[A-Z]{2}', c) for c in codes)
-            or marker not in {'⚡', '💥'} or not isinstance(body, str)
+            or marker not in ({'', '⚡', '💥'} if international else {'⚡', '💥'}) or not isinstance(body, str)
             or not body.strip() or '\n' in body or '\r' in body or re.search(r'https?://|<|>|\bFonte:', body, re.I)):
             continue
         if brazil and codes[0] != 'BR':

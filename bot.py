@@ -94,7 +94,7 @@ def collect(light=False):
             print(f'RSS indisponível: {k}.')
             return k,None
     with ThreadPoolExecutor(max_workers=3) as pool:
-        specs={**US_ATTACK_QUERIES, **BRAZIL_QUERIES} if light else {**QUERIES, **NORMAL_QUERIES, **US_ATTACK_QUERIES, **BRAZIL_QUERIES}
+        specs={**QUERIES, **NORMAL_QUERIES, **US_ATTACK_QUERIES, **BRAZIL_QUERIES}
         feeds=dict(pool.map(one,specs.items()))
     for area in ('politica','economia','defesa'):
         available=[items for key,items in feeds.items() if key.startswith('br_'+area+'_') and items is not None]

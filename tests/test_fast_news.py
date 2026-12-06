@@ -62,3 +62,13 @@ class FastNewsTests(unittest.TestCase):
         self.assertEqual(self.queue(dict(row,major_national_impact=False)),[])
         self.assertEqual(self.queue(dict(row,primary_verified=False,osint_reviewed=True)),[])
         self.assertEqual(self.queue(dict(row,countries=['US'])),[])
+
+    def test_verified_international_fast_news_only_if_high_impact(self):
+        row=dict(self.row,scope='defesa-internacional',countries=['FR','DE'],marker='',
+                 text='França e Alemanha assinaram um acordo de defesa.',
+                 major_international_impact=True)
+        case=self.queue(row)
+        self.assertEqual(len(case),1)
+        self.assertTrue(case[0][1].startswith('🇫🇷🇩🇪 — '))
+        self.assertEqual(self.queue(dict(row,major_international_impact=False)),[])
+        self.assertEqual(self.queue(dict(row,independent=False,osint_reviewed=True)),[])
