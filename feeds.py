@@ -21,7 +21,54 @@ NORMAL_QUERIES = {
     'global_pt': ('(sanções OR "acordo militar" OR "crise diplomática" OR bloqueio OR "minerais críticos" OR OTAN OR BRICS OR ONU OR "compra de armamentos" OR "disputa territorial") when:1d', 'pt-BR', 'BR', 'BR:pt-419'),
     'global_en': ('(sanctions OR coup OR "military agreement" OR "critical minerals" OR blockade OR NATO OR BRICS OR "UN Security Council" OR "arms deal" OR "trade agreement" OR "territorial dispute") when:1d', 'en-US', 'US', 'US:en'),
 }
+# Editoria nacional: restrições por seção onde o portal possui URL dedicada.
+BRAZIL_SECTIONS = {
+    'politica': (
+        'noticias.uol.com.br/colunas', 'noticias.uol.com.br/politica',
+        'g1.globo.com/politica', 'metropoles.com', 'cnnbrasil.com.br/politica',
+        'gazetadopovo.com.br', 'cartacapital.com.br', 'piaui.folha.uol.com.br',
+        'revistaoeste.com', 'camara.leg.br/noticias', 'senado.leg.br',
+        'noticias.stf.jus.br', 'portal.stf.jus.br',
+    ),
+    'economia': (
+        'bloomberglinea.com.br', 'forbes.com.br', 'exame.com',
+        'seudinheiro.com', 'einvestidor.estadao.com.br', 'oglobo.globo.com/economia',
+        'folha.uol.com.br/mercado', 'investnews.com.br', 'ipea.gov.br/portal/noticias',
+        'gov.br/fazenda',
+    ),
+    'defesa': (
+        'tecnodefesa.com.br', 'defesaaereanaval.com.br',
+        'zona-militar.com/pt/category/paises-pt/brasil',
+        'infodefensa.com/portada-brasil.php', 'infodefensa.com',
+        'gov.br/defesa', 'gov.br/esg',
+    ),
+}
+BRAZIL_TERMS = {
+    'politica': '(Brasil OR Brasília OR STF OR Congresso OR governo OR Senado OR Câmara)',
+    'economia': '(Brasil OR Selic OR IPCA OR PIB OR Tesouro OR dívida OR Fazenda OR tarifas)',
+    'defesa': '(Brasil OR brasileiro OR FAB OR Marinha OR Exército OR Embraer OR ESG)',
+}
+BRAZIL_QUERIES = {
+    f'br_{area}_{start//5}': (
+        BRAZIL_TERMS[area]+' ('+' OR '.join('site:'+s for s in sites[start:start+5])+') when:1d',
+        'pt-BR', 'BR', 'BR:pt-419',
+    )
+    for area, sites in BRAZIL_SECTIONS.items() for start in range(0,len(sites),5)
+}
+# Caiafa Master: descoberta nominal; não tratar reuploads de terceiros como originais.
+BRAZIL_QUERIES['br_defesa_caiafa'] = ('"Caiafa Master" (Brasil OR defesa) when:1d','pt-BR','BR','BR:pt-419')
+
 PUBLISHERS = {
+ 'piaui.folha.uol.com.br':('piaui','Revista Piauí'),
+ 'einvestidor.estadao.com.br':('estadao','Estadão E-Investidor'),
+ 'metropoles.com':('metropoles','Metrópoles'), 'gazetadopovo.com.br':('gazeta','Gazeta do Povo'),
+ 'cartacapital.com.br':('carta','CartaCapital'), 'revistaoeste.com':('oeste','Revista Oeste'),
+ 'bloomberglinea.com.br':('bloomberg','Bloomberg Línea Brasil'), 'forbes.com.br':('forbes','Forbes Brasil'),
+ 'exame.com':('exame','Exame'), 'seudinheiro.com':('seu','Seu Dinheiro'),
+ 'investnews.com.br':('investnews','InvestNews'), 'ipea.gov.br':('ipea','Ipea'),
+ 'tecnodefesa.com.br':('td','Tecnologia & Defesa'), 'defesaaereanaval.com.br':('dan','Defesa Aérea & Naval'),
+ 'zona-militar.com':('zona','Zona Militar'), 'infodefensa.com':('info','Infodefensa'),
+
  'reuters.com':('reuters','Reuters'), 'apnews.com':('ap','Associated Press'), 'bbc.com':('bbc','BBC'),
  'bbc.co.uk':('bbc','BBC'), 'afp.com':('afp','AFP'), 'efe.com':('efe','EFE'),
  'aljazeera.com':('aj','Al Jazeera'), 'dw.com':('dw','DW'), 'france24.com':('f24','France 24'),

@@ -1,6 +1,6 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from html import unescape
 from urllib.parse import urlsplit
 from datetime import datetime, timedelta, timezone
@@ -14,7 +14,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 from uuid import uuid4
 
-from feeds import QUERIES, NORMAL_QUERIES, US_ATTACK_QUERIES, PUBLISHERS, archive_ids, fetch, norm, parse_rss, rss_url
+from feeds import QUERIES, NORMAL_QUERIES, US_ATTACK_QUERIES, BRAZIL_QUERIES, PUBLISHERS, archive_ids, fetch, norm, parse_rss, rss_url
 from editorial import Claim, classify, render
 from fast_news import reviewed_fast
 
@@ -94,8 +94,11 @@ def collect(light=False):
             print(f'RSS indisponível: {k}.')
             return k,None
     with ThreadPoolExecutor(max_workers=3) as pool:
-        specs=US_ATTACK_QUERIES if light else {**QUERIES, **NORMAL_QUERIES, **US_ATTACK_QUERIES}
+        specs={**US_ATTACK_QUERIES, **BRAZIL_QUERIES} if light else {**QUERIES, **NORMAL_QUERIES, **US_ATTACK_QUERIES, **BRAZIL_QUERIES}
         feeds=dict(pool.map(one,specs.items()))
+    for area in ('politica','economia','defesa'):
+        available=[items for key,items in feeds.items() if key.startswith('br_'+area+'_') and items is not None]
+        print(f'Brasil/{area}: {sum(len(items) for items in available)} resultados de busca em {len(available)} consultas; sujeitos a revisão.')
     if light: return feeds,None
     try: archive=archive_ids(fetch('https://sh1n.org/'))
     except Exception:
@@ -167,10 +170,17 @@ def editorial_dates():
 def is_us_attack(c):
     return c.family=='ataque' and bool(c.codes) and c.codes[0]=='US' and c.kind=='impacto'
 
+def bypass_interval(c):
+    return is_us_attack(c) or (c.family=='br' and c.urgent)
+
 def verified_link(url):
     try:
         p=urlsplit(url)
         if p.scheme!='https' or not p.hostname or p.username or p.password: return None
+        if p.hostname in {'www.gov.br','gov.br'}:
+            for area, label in {'fazenda':'Ministério da Fazenda','defesa':'Ministério da Defesa','esg':'Escola Superior de Guerra'}.items():
+                if p.path.startswith('/'+area+'/'):
+                    return label
         return next((label for domain,(_,label) in PUBLISHERS.items() if p.hostname==domain or p.hostname.endswith('.'+domain)),None)
     except (TypeError,ValueError):
         return None
@@ -194,7 +204,14 @@ def ingest(st,feeds,archive,now,baseline=False):
             seen.setdefault(a.uid,now)
             if not fresh or first or a.date<=st['baseline'][feed] or not now-DAY<=a.date<=now+300:
                 continue
-            c=classify(a)
+            # Only the established institutional classifier may auto-select Brazilian RSS.
+            # Other national headlines are leads and require an editorial queue entry.
+            if feed.startswith('br_politica_'):
+                c=classify(replace(a,feed='br'))
+            elif feed.startswith('br_'):
+                continue
+            else:
+                c=classify(a)
             if c:
                 row=st['pool'].setdefault(c.key,dict(first=now,claim=asdict(c),sources={}))
                 prior=row['sources'].get(a.group)
@@ -222,11 +239,11 @@ def ready(st,now,checked=None,urgent_only=False,*,require_event_time=True,policy
         if not isinstance(date,int):
             date=max((s.get('event_at') or 0 for s in row['sources'].values()),default=0)
         latest=max((s['date'] for s in row['sources'].values()),default=0)
-        return (not is_us_attack(claim),-date,-latest,key)
+        return (not bypass_interval(claim),-date,-latest,key)
     rows=sorted(st['pool'].items(),key=order)
     for key,row in rows:
         c=Claim(**row['claim'])
-        exempt = is_us_attack(c) if policy_v2 else c.urgent
+        exempt = bypass_interval(c) if policy_v2 else c.urgent
         if not exempt and (urgent_only or now-st['last_normal']<NORMAL_INTERVAL): continue
         if key in st['facts']: continue
         sources={group:src for group,src in row['sources'].items() if now-DAY<=src['date']<=now+300}
@@ -331,13 +348,13 @@ def run(mode):
         body=render(c,source,landmark)
         telegram=telegram or Telegram()
         parent=st['chains'].get(c.chain,{}).get('message_id') if c.family=='ataque' and len(c.codes)>1 else None
-        st['pending']=dict(fact=key,chain=c.chain,at=now,normal=not is_us_attack(c))
+        st['pending']=dict(fact=key,chain=c.chain,at=now,normal=not bypass_interval(c))
         persist(st)
         mid=telegram.publish(body,parent,media)
         st['chains'][c.chain]=dict(at=now,message_id=mid)
         st['facts'][key]=now
         st['pool'].pop(key,None)
-        if not is_us_attack(c): st['last_normal']=now
+        if not bypass_interval(c): st['last_normal']=now
         st['receipts']=[r for r in st['receipts'] if now-r['at']<7*DAY][-99:]
         st['receipts'].append(dict(message_id=mid,at=now,text=unescape(re.sub(r'<[^>]+>','',body))))
         st['pending']=None
@@ -345,7 +362,7 @@ def run(mode):
         count+=1
     # Uma notícia normal que não venceu a seleção não fica para a próxima rodada.
     if not light:
-        st['pool']={k:v for k,v in st['pool'].items() if is_us_attack(Claim(**v['claim']))}
+        st['pool']={k:v for k,v in st['pool'].items() if bypass_interval(Claim(**v['claim']))}
     persist(st)
     print(f'Publicadas: {count}.')
 

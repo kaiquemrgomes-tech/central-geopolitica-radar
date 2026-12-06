@@ -50,3 +50,15 @@ class FastNewsTests(unittest.TestCase):
         self.assertNotIn('href',result[0][1])
         self.assertEqual(self.queue(dict(row,completed=False)),[])
         self.assertEqual(self.queue(dict(row,osint_reviewed=False)),[])
+
+    def test_high_impact_brazil_only(self):
+        row=dict(self.row,scope='brasil-economia',countries=['BR'],major_national_impact=True,
+                 independent=False,primary_verified=True,text='A Fazenda anunciou uma nova medida fiscal.',
+                 sources=['https://www.gov.br/fazenda/pt-br/noticias/exemplo'])
+        case=self.queue(row)
+        self.assertEqual(len(case),1)
+        self.assertTrue(case[0][1].startswith('🇧🇷 — '))
+        self.assertIn('Ministério da Fazenda',case[0][1])
+        self.assertEqual(self.queue(dict(row,major_national_impact=False)),[])
+        self.assertEqual(self.queue(dict(row,primary_verified=False,osint_reviewed=True)),[])
+        self.assertEqual(self.queue(dict(row,countries=['US'])),[])

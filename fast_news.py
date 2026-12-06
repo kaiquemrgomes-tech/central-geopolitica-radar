@@ -8,6 +8,9 @@ from editorial import flag
 from feeds import norm
 
 SCOPES = {'petroleiro', 'oriente-medio', 'russia-ucrania-europa'}
+BR_SCOPES = {'brasil-politica', 'brasil-economia', 'brasil-defesa'}
+PRIMARY_BR = {'noticias.stf.jus.br', 'portal.stf.jus.br', 'stf.jus.br', 'camara.leg.br',
+              'senado.leg.br', 'www12.senado.leg.br', 'ipea.gov.br'}
 DAY = 86400
 
 def host(url):
@@ -35,7 +38,11 @@ def reviewed_fast(now, facts, verified_link, path=Path('ataques-revisados.json')
             continue
         if fact in facts or any(d in facts for d in duplicates):
             continue
-        if row.get('scope') not in SCOPES or row.get('completed') is not True:
+        scope = row.get('scope')
+        brazil = scope in BR_SCOPES
+        if scope not in SCOPES | BR_SCOPES or row.get('completed') is not True:
+            continue
+        if brazil and row.get('major_national_impact') is not True:
             continue
         at = row.get('event_at')
         if type(at) is not int or not now-DAY <= at <= now:
@@ -47,7 +54,12 @@ def reviewed_fast(now, facts, verified_link, path=Path('ataques-revisados.json')
         confirmed = bool(row.get('independent') is True and
                          len({host(url) for url in sources}) >= 2 and
                          len({label for label in labels if label}) >= 2 and labels[0])
-        osint = row.get('osint_reviewed') is True
+        if brazil and not confirmed and row.get('primary_verified') is True:
+            primary = urlsplit(sources[0])
+            confirmed = bool(labels[0] and (host(sources[0]) in PRIMARY_BR or (
+                host(sources[0]) == 'gov.br' and primary.path.startswith(('/fazenda/', '/defesa/', '/esg/'))
+            )))
+        osint = not brazil and row.get('osint_reviewed') is True
         if not confirmed and not osint:
             continue
         codes = row.get('countries')
@@ -58,6 +70,8 @@ def reviewed_fast(now, facts, verified_link, path=Path('ataques-revisados.json')
             or marker not in {'⚡', '💥'} or not isinstance(body, str)
             or not body.strip() or '\n' in body or '\r' in body or re.search(r'https?://|<|>|\bFonte:', body, re.I)):
             continue
+        if brazil and codes[0] != 'BR':
+            continue
         if not confirmed:
             # Preserve uncertainty in the submitted prose, not in a source label.
             plain = norm(body.replace('*', ''))
@@ -65,7 +79,10 @@ def reviewed_fast(now, facts, verified_link, path=Path('ataques-revisados.json')
                 continue
             marker = '⚡'
         flags = [flag(c) for c in codes]
-        prefix = marker.join(flags[:2])+''.join(flags[2:]) if len(flags)>1 else flags[0]+marker
+        if brazil:
+            prefix = ''.join(flags)
+        else:
+            prefix = marker.join(flags[:2])+''.join(flags[2:]) if len(flags)>1 else flags[0]+marker
         prefix += ' — '
         urgent = 'URGENTE: ' if row.get('urgent') is True else ''
         label = labels[0] if confirmed else ''
