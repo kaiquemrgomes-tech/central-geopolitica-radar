@@ -13,6 +13,10 @@ QUERIES = {
     'pt': ('("ataque aéreo" OR mísseis OR invasão OR "ataque de drone" OR sirenes OR "defesa aérea" OR retaliação OR sanções OR cessar-fogo) when:1d', 'pt-BR', 'BR', 'BR:pt-419'),
     'en': ('(airstrike OR "missile strike" OR invasion OR "drone attack" OR "ballistic missiles" OR sirens OR "air defenses" OR retaliation OR sanctions OR ceasefire) when:1d', 'en-US', 'US', 'US:en'),
 }
+NORMAL_QUERIES = {
+    'global_pt': ('(sanções OR "acordo militar" OR "crise diplomática" OR bloqueio OR "minerais críticos" OR OTAN OR BRICS OR ONU OR "compra de armamentos" OR "disputa territorial") when:1d', 'pt-BR', 'BR', 'BR:pt-419'),
+    'global_en': ('(sanctions OR coup OR "military agreement" OR "critical minerals" OR blockade OR NATO OR BRICS OR "UN Security Council" OR "arms deal" OR "trade agreement" OR "territorial dispute") when:1d', 'en-US', 'US', 'US:en'),
+}
 PUBLISHERS = {
  'reuters.com':('reuters','Reuters'), 'apnews.com':('ap','Associated Press'), 'bbc.com':('bbc','BBC'),
  'bbc.co.uk':('bbc','BBC'), 'afp.com':('afp','AFP'), 'efe.com':('efe','EFE'),
@@ -22,6 +26,22 @@ PUBLISHERS = {
  'agenciabrasil.ebc.com.br':('ebc','Agência Brasil'), 'cnnbrasil.com.br':('cnn','CNN Brasil'),
  'stf.jus.br':('stf','STF'), 'camara.leg.br':('camara','Câmara dos Deputados'),
  'senado.leg.br':('senado','Senado Federal'),
+ 'bloomberg.com':('bloomberg','Bloomberg'), 'cnn.com':('cnn','CNN International'),
+ 'tass.com':('tass','TASS'), 'ria.ru':('ria','RIA Novosti'), 'news.cn':('xinhua','Xinhua'),
+ 'xinhuanet.com':('xinhua','Xinhua'), 'globaltimes.cn':('globaltimes','Global Times'),
+ 'aa.com.tr':('anadolu','Anadolu'), 'timesofisrael.com':('toi','The Times of Israel'),
+ 'jpost.com':('jpost','The Jerusalem Post'), 'mehrnews.com':('mehr','Mehr News Agency'),
+ 'alarabiya.net':('alarabiya','Al Arabiya'), 'yna.co.kr':('yonhap','Yonhap'),
+ 'kyodonews.net':('kyodo','Kyodo News'), 'ukrinform.net':('ukrinform','Ukrinform'),
+ 'politico.com':('politico','Politico'), 'politico.eu':('politico','Politico'),
+ 'ft.com':('ft','Financial Times'), 'washingtonpost.com':('wp','The Washington Post'),
+ 'scmp.com':('scmp','South China Morning Post'), 'janes.com':('janes','Janes'),
+ 'twz.com':('twz','The War Zone'), 'navalnews.com':('navalnews','Naval News'),
+ 'defensenews.com':('dn','Defense News'), 'breakingdefense.com':('bd','Breaking Defense'),
+ 'armyrecognition.com':('ar','Army Recognition'), 'news.usni.org':('usni','USNI News'),
+ 'defenseone.com':('do','Defense One'), 'militarytimes.com':('dn','Military Times'),
+ 'theaviationist.com':('aviationist','The Aviationist'), 'noticias.uol.com.br':('uol','UOL'),
+ 'poder360.com.br':('poder360','Poder360'),
 }
 
 def norm(value):
