@@ -18,6 +18,7 @@ from editorial import Claim, classify, render
 CHANNEL='@CentralGeopolitica'
 STATE=Path('state.json')
 DAY=86400
+NORMAL_INTERVAL=30*60
 class Stop(Exception): pass
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs): return None
@@ -118,8 +119,8 @@ def persist(st):
             if r.returncode:
                 raise Stop('Não foi possível gravar o estado no Git. Confira os conflitos e permissões da branch.')
 
-# Uma data de publicação nunca vale como data do fato.
-# Só aceitamos hora explícita, com fuso e vinculada no título a uma ação concluída.
+# Não confundir publicação com data do fato. Se houver data explícita,
+# ela permite excluir fatos antigos republicados em matérias recentes.
 FACT_TIMESTAMP = re.compile(
     r'\b(?:ocorreu|aconteceu|foi assinad[oa]|foi aprovad[oa]|was signed|was approved|occurred|took place)'
     r'\s+(?:em |on )?(\d{4}-\d{2}-\d{2})[ t](\d{2}:\d{2})\s*(utc|brt)\b'
@@ -169,11 +170,11 @@ def ingest(st,feeds,archive,now,baseline=False):
     st['chains']={k:v for k,v in st['chains'].items() if now-v['at']<DAY}
     st['pool']={k:v for k,v in st['pool'].items() if now-v['first']<DAY and k not in st['facts']}
 
-def ready(st,now,checked=None,urgent_only=False):
+def ready(st,now,checked=None,urgent_only=False,*,require_event_time=True):
     rows=sorted(st['pool'].items(),key=lambda kv:(not kv[1]['claim']['urgent'],kv[1]['first'],kv[0]))
     for key,row in rows:
         c=Claim(**row['claim'])
-        if not c.urgent and (urgent_only or now-st['last_normal']<3600): continue
+        if not c.urgent and (urgent_only or now-st['last_normal']<NORMAL_INTERVAL): continue
         if key in st['facts']: continue
         sources={group:src for group,src in row['sources'].items() if now-DAY<=src['date']<=now+300}
         officials=set()
@@ -193,7 +194,9 @@ def ready(st,now,checked=None,urgent_only=False):
             record=checked.get(key)
             if isinstance(record,dict) and isinstance(record.get('event_at'),int) and record.get('source_url','').startswith('https://'):
                 reliable_time=record['event_at']
-            if reliable_time is None or not now-DAY<=reliable_time<=now:
+            if reliable_time is None:
+                if require_event_time: continue
+            elif not now-DAY<=reliable_time<=now:
                 continue
         yield key,c,src
 
@@ -237,7 +240,7 @@ def run(mode):
         raise Stop('Nenhum RSS acessível. Nenhuma publicação nesta execução.')
     telegram=None
     count=0
-    for key,c,source in ready(st,now,checked=editorial_dates(),urgent_only=light):
+    for key,c,source in ready(st,now,checked=editorial_dates(),urgent_only=light,require_event_time=False):
         if count>=1: break
         media,landmark=reviewed_media(key)
         body=render(c,source,landmark)
@@ -253,7 +256,7 @@ def run(mode):
         st['pending']=None
         persist(st)
         count+=1
-    # Uma notícia normal que não venceu a seleção não fica para a próxima hora.
+    # Uma notícia normal que não venceu a seleção não fica para a próxima rodada.
     if not light:
         st['pool']={k:v for k,v in st['pool'].items() if v['claim']['urgent']}
     persist(st)
