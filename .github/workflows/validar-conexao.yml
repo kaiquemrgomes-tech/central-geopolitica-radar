@@ -1,0 +1,22 @@
+name: Validar conexão com Telegram
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/validar-conexao.yml]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Testes locais
+        run: python3 -m unittest discover -s tests -v
+      - name: Conferir permissões do bot sem publicar
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: python3 bot.py validate
