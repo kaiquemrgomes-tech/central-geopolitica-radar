@@ -71,13 +71,27 @@ def classify(a):
                 ('balanco','balanco|relatorio oficial|official report','Foi divulgado um balanço sobre o ataque.',False,'⚡'),
                 ('impacto','atingiu|struck|danificou|damaged|destruiu|destroyed','Um impacto foi confirmado.',True,'💥'),
             ]:
-                if has(word(pattern),s): return Claim('ataque',kind,(actor,target),desc,urgent,marker)
+                if has(word(pattern),s):
+                    if kind=='impacto' and not has(r'\b(grande escala|larga escala|danos significativos|danos extensos|massive|large.scale|significant damage|extensive damage|infraestrutura critica|critical infrastructure)\b',s):
+                        continue
+                    return Claim('ataque',kind,(actor,target),desc,urgent,marker)
     if len(codes)==2 and not has(r'\b(ataques?|attack\w*|bombardeio|strikes?|airstrikes?)\b',s):
         codes=tuple(sorted(codes))
         if has(r'\b(assinam|assinou|firmam|firmou|signed|agree|agreed)\b',s) and has(r'\b(cessar-fogo|ceasefire|cease-fire)\b',s):
             return Claim('diplomacia','cessar-fogo',codes,'Foi anunciado um acordo de cessar-fogo.')
         if has(r'\b(impoe|impos|imp[od]ses?|aplica|aplicou)\b',s) and has(r'\b(sancoes|sanctions)\b',s):
             return Claim('diplomacia','sancoes',codes,'Foram anunciadas sanções envolvendo os dois países.',False,'⚡')
+    if len(codes)==2 and not has(r'\b(ataques?|attack\w*|bombardeio|strikes?)\b',s):
+        codes=tuple(sorted(codes))
+        signed=has(r'\b(assina|assinam|assinou|firmam|firmou|signed|approve[ds]|aprovam|aprovou)\b',s)
+        if signed and has(r'\b(acordo militar|defence pact|defense pact|military agreement)\b',s):
+            return Claim('diplomacia','acordo-defesa',codes,'Foi anunciado um acordo de defesa entre os dois países.')
+        if signed and has(r'\b(acordo comercial|trade agreement|trade deal)\b',s):
+            return Claim('diplomacia','acordo-comercial',codes,'Os dois países anunciaram um acordo comercial.')
+        if signed and has(r'\b(minerais criticos|critical minerals|terras raras|rare earths)\b',s):
+            return Claim('diplomacia','minerais-criticos',codes,'Os dois países anunciaram um acordo sobre minerais críticos.')
+        if has(r'\b(fecha|fechou|fechamento|closed|closes|closure)\b',s) and has(r'\b(estreito|strait|espaco aereo|airspace)\b',s):
+            return Claim('diplomacia','rota-fechada',codes,'Foi anunciado o fechamento de uma rota estratégica no contexto da crise entre os dois países.',True,'⚡')
     return None
 
 def render(c,source,landmark=False):
