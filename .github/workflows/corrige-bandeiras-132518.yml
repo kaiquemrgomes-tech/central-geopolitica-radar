@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   edit:
-    if: github.run_attempt == 1 && github.run_number == 1
+    if: github.run_attempt == 1 && github.run_number == 2
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -25,9 +25,27 @@ jobs:
             🧪 Publicação de teste.
         run: |
           python3 - <<'PY'
-          import os
+          import os, json
+          from urllib.error import HTTPError
           from bot import Telegram
-          result = Telegram().call('editMessageText', {
+          tg = Telegram()
+          original = tg.http
+          class Diagnose:
+              def open(self, req, timeout):
+                  try:
+                      return original.open(req, timeout=timeout)
+                  except HTTPError as err:
+                      try:
+                          reason = json.loads(err.read(4096)).get('description', '').lower()
+                      except Exception:
+                          reason = ''
+                      for known in ('message is not modified','message can\'t be edited','message to edit not found','not enough rights', "can't parse entities"):
+                          if known in reason:
+                              print('Diagnóstico Telegram: ' + known, flush=True)
+                              break
+                      raise
+          tg.http = Diagnose()
+          result = tg.call('editMessageText', {
               'chat_id': '@CentralGeopolitica',
               'message_id': 132518,
               'parse_mode': 'HTML',
