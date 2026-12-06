@@ -31,7 +31,7 @@ Se o GitHub bloquear a gravação do estado, verifique em **Settings → Actions
 
 ## O que entra no canal
 
-- O detector consulta três RSS em português e inglês. A varredura de 15 minutos adiciona duas buscas globais de diplomacia, defesa, comércio e minerais. A lista de veículos reconhecidos é maior, mas o Google News decide o que indexar. A data do RSS nunca vale como data do fato.
+- O detector consulta três RSS em português e inglês. A varredura de 15 minutos adiciona duas buscas globais de diplomacia, defesa, comércio e minerais. A lista de veículos reconhecidos é maior, mas o Google News decide o que indexar. A data de publicação do RSS define a janela de 24 horas e não é apresentada como data do fato.
 - Notícias brasileiras graves têm prioridade. Um comunicado do órgão competente ou dois grupos de mídia aceitos podem liberar uma notícia. Para fatos internacionais, o código exige duas fontes de grupos distintos com a mesma classificação em uma janela comum. Uma republicação de agência pode não ser identificada como tal pelo RSS; é uma proteção aproximada, não checagem jornalística perfeita.
 - Até uma publicação por varredura e uma notícia normal por janela móvel de 60 minutos. Notícias normais não selecionadas não ficam na fila. Extraordinários elegíveis não entram nessa cota e saem na próxima execução disponível. Não há publicação vazia. Durante um conflito, o programa só publica fatos retrospectivos, já noticiados publicamente, e consequências confirmadas, como resgate ou reabertura. **Não transmite alertas operacionais em tempo real, posições, rotas, alvos, interceptações ou lançamentos em curso.** A visita a `sh1n.org` só contabiliza novos itens explicitamente retrospectivos; não republica relatos nem transforma uma fonte anônima em confirmação. Se a página mudar, essa contagem pode deixar de funcionar.
 - Posts em PT-BR por modelos, até 600 caracteres visíveis, com bandeiras, marcação HTML e um único link de notícia. Para ataques, as bandeiras exigem atribuição explícita de país atacante e afetado; casos ambíguos e bases de terceiros ficam fora da publicação automática. Sem IA, o modelo não traduz matérias completas nem infere autoria, horário, número de vítimas ou danos.
@@ -51,9 +51,9 @@ Se o GitHub bloquear a gravação do estado, verifique em **Settings → Actions
 
 Use `event` somente quando conferir autoria, data, contexto e direito de reutilização do registro do próprio fato. `landmark` adiciona uma legenda de referência. Remova a entrada após uso e não reutilize uma chave de uma notícia anterior. Em repositório público, a mídia enviada ao repositório também é pública.
 
-## Verificação da data do fato
+## Recência e frequência
 
-O radar se cala se só souber a data de publicação. Para liberar uma notícia, dois grupos devem corroborar a mesma hora explícita do fato no formato reconhecido pelo parser (por exemplo, “ocorreu em AAAA-MM-DD HH:MM UTC”), ou o editor registra a hora confirmada, em epoch UTC, e um link público auditável em `eventos-verificados.json` sob a chave do fato. Exemplo de estrutura: `{"diplomacia:IL:IR:cessar-fogo":{"event_at":0,"source_url":"https://example.invalid/registro"}}`. O valor zero é só ilustrativo e é rejeitado por estar fora das 24h. O registro editorial não substitui o filtro de fontes. Sem verificação, não há publicação. Isso é deliberadamente conservador: o filtro sem IA não reconhece todas as formas de descrever eventos e não substitui a revisão de matérias.
+O radar prioriza matérias publicadas nas últimas 24 horas; não exige a hora exata do fato. Quando uma data explícita corroborada ou um registro em `eventos-verificados.json` confirma que o fato é antigo, ele continua excluído. A checagem de fontes e relevância permanece. Notícias normais têm intervalo mínimo de 30 minutos; os alertas extraordinários continuam fora desse intervalo. Sem candidato elegível, não há publicação.
 
 ## Estado, segurança e falhas
 
