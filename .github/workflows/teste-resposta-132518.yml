@@ -1,0 +1,35 @@
+name: Teste de resposta no Telegram
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/teste-resposta-132518.yml]
+permissions:
+  contents: read
+jobs:
+  reply:
+    if: github.run_attempt == 1 && github.run_number == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Responder ao post de teste sem enviar mensagem solta
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          from bot import Telegram
+          result = Telegram().call('sendMessage', {
+              'chat_id': '@CentralGeopolitica',
+              'text': '🧪 <b>Teste de resposta</b>: esta mensagem está vinculada ao post anterior. Não há nova informação sobre o cessar-fogo neste teste.',
+              'parse_mode': 'HTML',
+              'reply_parameters': {'message_id': 132518, 'allow_sending_without_reply': False},
+              'link_preview_options': {'is_disabled': True},
+          })
+          mid = result.get('message_id')
+          assert isinstance(mid, int)
+          print(f'Resposta aceita; message_id={mid}.')
+          reply = result.get('reply_to_message') or {}
+          print('Vínculo retornado pelo Telegram: ' + str(reply.get('message_id') == 132518))
+          PY
