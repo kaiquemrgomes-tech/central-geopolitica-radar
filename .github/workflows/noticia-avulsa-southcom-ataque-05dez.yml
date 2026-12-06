@@ -1,0 +1,46 @@
+name: Notícia SOUTHCOM ataque de 5 de dezembro
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/noticia-avulsa-southcom-ataque-05dez.yml']
+permissions:
+  contents: read
+jobs:
+  enviar:
+    if: github.run_attempt == 1 && github.run_number == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Publicar vídeo oficial
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from urllib.request import Request, urlopen
+          from bot import Telegram, Stop
+          url='https://video.twimg.com/amplify_video/2129670511298846720/vid/avc1/1118x630/o4_EZp8nPsP0FgcU.mp4?tag=29'
+          text=('🇺🇸⚡ — O <a href="https://x.com/Southcom/status/2129670633881563269">SOUTHCOM</a> informou neste domingo (6) que <b>duas pessoas morreram</b> em um ataque dos EUA contra uma lancha no <b>Caribe</b> no sábado (5). '
+                'O comando classificou os mortos como “narcoterroristas” e afirmou que a embarcação estava envolvida no tráfico de drogas. O comunicado não identificou os ocupantes.')
+          try:
+              with urlopen(Request(url,headers={'User-Agent':'Mozilla/5.0','Referer':'https://x.com/'}),timeout=20) as r:
+                  data=r.read(49000001)
+              if not 1024 < len(data)<=49000000 or data[4:8]!=b'ftyp':
+                  raise ValueError()
+          except Exception:
+              raise SystemExit('MP4 oficial indisponível, envio não tentado.') from None
+          try:
+              with TemporaryDirectory() as tmp:
+                  video=Path(tmp)/'southcom.mp4'
+                  video.write_bytes(data)
+                  msg=Telegram().call('sendVideo',{'chat_id':'@CentralGeopolitica','caption':text,'parse_mode':'HTML','supports_streaming':True,'has_spoiler':True},('video',video))
+              if not isinstance(msg.get('message_id'),int) or not isinstance(msg.get('video'),dict):
+                  raise Stop('Envio de vídeo não foi confirmado.')
+              print('SOUTHCOM_05_VIDEO_ID='+str(msg['message_id']))
+          except Stop as e:
+              raise SystemExit(str(e)) from None
+          PY
