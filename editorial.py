@@ -1,0 +1,98 @@
+import html
+import re
+from dataclasses import dataclass
+from feeds import norm
+
+NAMES = {
+ 'BR':('Brasil','brasil|brazil'), 'US':('Estados Unidos','estados unidos|eua|united states'),
+ 'IR':('Irã','ira|iran'), 'IL':('Israel','israel'), 'UA':('Ucrânia','ucrania|ukraine'),
+ 'RU':('Rússia','russia'), 'CN':('China','china'), 'TW':('Taiwan','taiwan'),
+ 'PK':('Paquistão','paquistao|pakistan'), 'IN':('Índia','india'),
+ 'CO':('Colômbia','colombia'), 'VE':('Venezuela','venezuela'), 'GY':('Guiana','guyana|guiana'),
+ 'GB':('Reino Unido','reino unido|united kingdom|britain'), 'FR':('França','franca|france'),
+ 'SY':('Síria','siria|syria'), 'LB':('Líbano','libano|lebanon'), 'IQ':('Iraque','iraq|iraque'),
+ 'OM':('Omã','oman|oma'), 'YE':('Iêmen','yemen|iemen'), 'QA':('Catar','qatar|catar'),
+ 'BH':('Bahrein','bahrain|bahrein'), 'SA':('Arábia Saudita','saudi arabia|arabia saudita'),
+ 'AE':('Emirados Árabes Unidos','united arab emirates|uae|emirados arabes unidos'),
+ 'JP':('Japão','japan|japao'), 'KR':('Coreia do Sul','south korea|coreia do sul'),
+ 'KP':('Coreia do Norte','north korea|coreia do norte'), 'TR':('Turquia','turkey|turquia|turkiye'),
+ 'EG':('Egito','egito|egypt'), 'DE':('Alemanha','germany|alemanha'), 'AR':('Argentina','argentina'),
+ 'UY':('Uruguai','uruguay|uruguai'), 'PY':('Paraguai','paraguay|paraguai'), 'PE':('Peru','peru'),
+ 'EC':('Equador','ecuador|equador'), 'BO':('Bolívia','bolivia'), 'CL':('Chile','chile'),
+ 'MX':('México','mexico'),
+}
+DOUBT=r'\b(pode|poderia|propoe|nega\w*|rumor\w*|supost\w*|possivel|ameaca\w*|threat\w*|could|might|may|alleged\w*|reportedly|unconfirmed|denies|not|nao|planeja|planning|expected|exercicio|drill)\b'
+LIVE=r'\b(ao vivo|live|ongoing|em andamento|em curso|neste momento|em tempo real|intercept\w*|launch\w*|lancamento\w*|sirene\w*|sirens?|radar\w*|air defen[sc]es?|defesa aerea|fighter jets?|uavs?|rotas?|coordenadas?|base\w*)\b'
+
+def has(regex,s): return bool(re.search(regex,s))
+def word(regex): return r'(?<!\w)(?:'+regex+r')(?!\w)'
+def flag(code): return ''.join(chr(127397+ord(c)) for c in code)
+
+@dataclass(frozen=True)
+class Claim:
+    family: str
+    kind: str
+    codes: tuple
+    sentence: str
+    urgent: bool=False
+    marker: str=''
+    @property
+    def chain(self): return ':'.join([self.family,*self.codes])
+    @property
+    def key(self): return self.chain+':'+self.kind
+
+def classify(a):
+    s=norm(a.title)
+    if not a.group or not a.url or has(DOUBT,s): return None
+    if a.feed=='br':
+        if has(r'\b(stf|supremo)\b.*\bconden(?:a|ou)\b.*\b(golpe|trama golpista)\b',s):
+            return Claim('br','condenacao',('BR',),'O STF anunciou uma condenação relacionada a uma tentativa de golpe.',True)
+        if has(r'\b(stf|supremo)\b.*\babsolv(?:e|eu)\b.*\b(golpe|trama golpista)\b',s):
+            return Claim('br','absolvicao',('BR',),'O STF anunciou uma absolvição em processo relacionado a uma tentativa de golpe.',True)
+        if has(r'\b(camara|congresso|senado)\b.*\b(aprovou|aprova|abre|abriu|instaura|instaurou)\b.*\bimpeachment\b.*\bpresidente (da republica|do brasil|lula)\b',s):
+            return Claim('br','impeachment',('BR',),'O Legislativo aprovou a abertura de um processo de impeachment contra o presidente da República.',True)
+        for topic,pretty in [('dosimetria','dosimetria de penas'),('anistia','anistia')]:
+            for verb,pattern in [('aprovou','aprova|aprovou'),('rejeitou','rejeita|rejeitou')]:
+                if has(r'\b(camara|congresso|senado)\b.*'+word(pattern)+r'.*'+word(topic),s):
+                    return Claim('br',topic+'-'+verb,('BR',),f'O Legislativo brasileiro {verb} uma proposta sobre {pretty}.')
+        return None
+    if has(LIVE,s): return None
+    codes=tuple(k for k,(_,pattern) in NAMES.items() if has(word(pattern),s))
+    # Somente ataques já ocorridos, com papéis explícitos e fatos reportados publicamente.
+    if len(codes)==2 and has(r'\b(apos|depois de|after|following|aftermath)\b',s):
+        for actor,target in [codes,codes[::-1]]:
+            ap,tp=word(NAMES[actor][1]),word(NAMES[target][1])
+            if not has(r'\b(?:ataque|bombardeio) (?:de |do |da |dos )?'+ap+r' (?:contra |em |no |na |ao )'+tp+'|'+ap+r' (?:attack|strike|airstrike) (?:on|against) '+tp,s):
+                continue
+            for kind,pattern,desc,urgent,marker in [
+                ('resgate','resgatad[oa]s?|rescued','O resgate de pessoas foi confirmado.',True,'⚡'),
+                ('reabertura','reabriu|reabertura|reopened','Houve reabertura de serviços ou instalações.',False,'⚡'),
+                ('evacuacao','evacuad[oa]s?|evacuation|evacuated','Houve evacuação.',True,'⚡'),
+                ('balanco','balanco|relatorio oficial|official report','Foi divulgado um balanço sobre o ataque.',False,'⚡'),
+                ('impacto','atingiu|struck|danificou|damaged|destruiu|destroyed','Um impacto foi confirmado.',True,'💥'),
+            ]:
+                if has(word(pattern),s): return Claim('ataque',kind,(actor,target),desc,urgent,marker)
+    if len(codes)==2 and not has(r'\b(ataques?|attack\w*|bombardeio|strikes?|airstrikes?)\b',s):
+        codes=tuple(sorted(codes))
+        if has(r'\b(assinam|assinou|firmam|firmou|signed|agree|agreed)\b',s) and has(r'\b(cessar-fogo|ceasefire|cease-fire)\b',s):
+            return Claim('diplomacia','cessar-fogo',codes,'Foi anunciado um acordo de cessar-fogo.')
+        if has(r'\b(impoe|impos|imp[od]ses?|aplica|aplicou)\b',s) and has(r'\b(sancoes|sanctions)\b',s):
+            return Claim('diplomacia','sancoes',codes,'Foram anunciadas sanções envolvendo os dois países.',False,'⚡')
+    return None
+
+def render(c,source,landmark=False):
+    flags=[flag(code) for code in c.codes]
+    prefix=c.marker.join(flags[:2])+''.join(flags[2:]) if len(flags)>1 else flags[0]+c.marker
+    names=[html.escape(NAMES[k][0]) for k in c.codes]
+    out=prefix+' — '+('<b>URGENTE:</b> ' if c.urgent else '')
+    if c.family=='ataque':
+        out+=f'Após ataque de <b>{names[0]}</b> contra <b>{names[1]}</b>: '+html.escape(c.sentence)
+    elif c.family=='br':
+        out+=html.escape(c.sentence).replace('STF','<b>STF</b>').replace('presidente da República','<b>presidente da República</b>').replace('Legislativo brasileiro','<b>Legislativo brasileiro</b>')
+    else:
+        out+='<b>'+' e '.join(names)+'</b>: '+html.escape(c.sentence)
+    out+=' Segundo <a href="'+html.escape(source['url'],quote=True)+'">'+html.escape(source['label'])+'</a>.'
+    if landmark: out+='\nImagem de referência do local, não do ocorrido.'
+    if len(html.unescape(re.sub(r'<[^>]+>','',out)).encode('utf-16-le'))//2>600:
+        raise ValueError('texto acima de 600 caracteres')
+    return out

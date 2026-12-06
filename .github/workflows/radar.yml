@@ -1,0 +1,65 @@
+name: Radar Central Geopolítica
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'checks = testes; validate = permissões; test = publicação real; baseline = sem publicar'
+        type: choice
+        options: [checks, validate, test, baseline]
+        default: checks
+  schedule:
+    - cron: '2-57/5 * * * *'
+permissions:
+  contents: read
+concurrency:
+  group: central-geopolitica-radar
+  cancel-in-progress: false
+jobs:
+  checks:
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'checks'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tests -v
+  manual:
+    if: github.ref_name == github.event.repository.default_branch && github.event_name == 'workflow_dispatch' && (inputs.mode == 'validate' || inputs.mode == 'test')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Validar ou enviar teste
+        env:
+          MODE: ${{ inputs.mode }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_TEST_CHAT: ${{ vars.TELEGRAM_TEST_CHAT }}
+        run: python3 bot.py "$MODE"
+  radar:
+    if: (github.event_name == 'schedule' && vars.RADAR_ENABLED == 'true') || (github.ref_name == github.event.repository.default_branch && github.event_name == 'workflow_dispatch' && inputs.mode == 'baseline')
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: Preparar autor do estado
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+      - name: Baseline silenciosa
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SAVE_TO_GIT: 'true'
+        run: python3 bot.py baseline
+      - name: Varredura agendada
+        if: github.event_name == 'schedule'
+        env:
+          SAVE_TO_GIT: 'true'
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: python3 bot.py scan
