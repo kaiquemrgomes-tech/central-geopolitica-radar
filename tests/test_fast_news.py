@@ -1,0 +1,38 @@
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from bot import verified_link
+from fast_news import reviewed_fast
+
+class FastNewsTests(unittest.TestCase):
+    def setUp(self):
+        self.now=1800000000
+        self.row=dict(scope='petroleiro',completed=True,independent=True,event_at=self.now-300,
+                      countries=['OM'],marker='⚡',text='Um **petroleiro** foi atacado.',
+                      sources=['https://www.reuters.com/world/example','https://apnews.com/article/example'],
+                      dedup=['ataque:OM:impacto'])
+
+    def queue(self,row,facts=None):
+        with TemporaryDirectory() as td:
+            p=Path(td)/'queue.json'
+            p.write_text(json.dumps({'petroleiro-exemplo':row}))
+            return list(reviewed_fast(self.now,facts or {},verified_link,p))
+
+    def test_verified_categories(self):
+        for category in ('petroleiro','oriente-medio','russia-ucrania-europa'):
+            out=self.queue(dict(self.row,scope=category))
+            self.assertEqual(len(out),1)
+            self.assertIn('<b>petroleiro</b>',out[0][1])
+
+    def test_never_publish_unverified_or_outside_scope(self):
+        for patch in (dict(completed=False),dict(independent=False),dict(scope='outro'),
+                      dict(event_at=self.now-90000),dict(event_at=self.now+60),
+                      dict(sources=['https://www.reuters.com/world/a','https://www.reuters.com/world/b']),
+                      dict(sources=['https://www.reuters.com/world/a','https://sh1n.org/tweets/1']),
+                      dict(text='Em andamento\nassim')):
+            self.assertEqual(self.queue(dict(self.row,**patch)),[])
+
+    def test_dedup_across_lanes(self):
+        for key in ('revisado:petroleiro-exemplo','ataque:OM:impacto'):
+            self.assertEqual(self.queue(self.row,{key:self.now}),[])

@@ -12,7 +12,7 @@ on:
     - cron: '7,12,17,22,27,37,42,47,52,57 * * * *'
   push:
     branches: [main]
-    paths: ['bot.py', 'editorial.py', 'feeds.py', 'tests/**', '.github/workflows/radar.yml']
+    paths: ['bot.py', 'editorial.py', 'feeds.py', 'fast_news.py', 'ataques-revisados.json', 'tests/**', '.github/workflows/radar.yml']
 permissions:
   contents: read
 concurrency:

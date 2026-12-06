@@ -1,0 +1,69 @@
+"""Fila fechada para relatos públicos e retrospectivos já verificados."""
+import html
+import json
+import re
+from pathlib import Path
+from urllib.parse import urlsplit
+from editorial import flag
+
+SCOPES = {'petroleiro', 'oriente-medio', 'russia-ucrania-europa'}
+DAY = 86400
+
+def host(url):
+    try:
+        p = urlsplit(url)
+        if p.scheme == 'https' and p.hostname and not p.username and not p.password and p.path not in ('', '/'):
+            return p.hostname.removeprefix('www.')
+    except ValueError:
+        pass
+    return ''
+
+def reviewed_fast(now, facts, verified_link, path=Path('ataques-revisados.json')):
+    if not path.exists():
+        return
+    rows = json.loads(path.read_text())
+    if not isinstance(rows, dict):
+        raise ValueError('Fila de ataques revisados inválida.')
+    valid = []
+    for key, row in rows.items():
+        if not re.fullmatch(r'[a-z0-9][a-z0-9:-]{5,100}', key) or not isinstance(row, dict):
+            continue
+        fact = 'revisado:' + key
+        duplicates = row.get('dedup', [])
+        if not isinstance(duplicates, list) or not all(isinstance(d, str) for d in duplicates):
+            continue
+        if fact in facts or any(d in facts for d in duplicates):
+            continue
+        if row.get('scope') not in SCOPES or row.get('completed') is not True or row.get('independent') is not True:
+            continue
+        at = row.get('event_at')
+        if type(at) is not int or not now-DAY <= at <= now:
+            continue
+        sources = row.get('sources')
+        if not isinstance(sources, list) or len(sources) < 2 or not all(isinstance(s, str) for s in sources):
+            continue
+        labels = [verified_link(url) for url in sources]
+        if len({host(url) for url in sources if host(url)}) < 2 or len({label for label in labels if label}) < 2 or not labels[0]:
+            continue
+        codes = row.get('countries')
+        body = row.get('text')
+        marker = row.get('marker', '⚡')
+        if (not isinstance(codes, list) or len(codes) > 3 or len(codes) < 1
+            or not all(isinstance(c, str) and re.fullmatch(r'[A-Z]{2}', c) for c in codes)
+            or marker not in {'⚡', '💥'} or not isinstance(body, str)
+            or not body.strip() or '\n' in body or '\r' in body or re.search(r'https?://|<|>|\bFonte:', body, re.I)):
+            continue
+        flags = [flag(c) for c in codes]
+        prefix = marker.join(flags[:2])+''.join(flags[2:]) if len(flags)>1 else flags[0]+marker
+        prefix += ' — '
+        urgent = 'URGENTE: ' if row.get('urgent') is True else ''
+        label = labels[0]
+        if len((prefix+urgent+body+' Segundo '+label+'.').encode('utf-16-le'))//2>550:
+            continue
+        article = html.escape(body)
+        article = re.sub(r'\*\*([^*]+)\*\*', r'<b>\1</b>',article)
+        article = prefix+('<b>'+urgent.rstrip()+'</b> ' if urgent else '')+article
+        article += ' Segundo <a href="'+html.escape(sources[0],quote=True)+'">'+html.escape(label)+'</a>.'
+        valid.append((at, fact, article, duplicates))
+    for _, fact, article, duplicates in sorted(valid, key=lambda x: (-x[0], x[1])):
+        yield fact, article, duplicates

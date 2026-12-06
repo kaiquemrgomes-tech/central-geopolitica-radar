@@ -16,6 +16,7 @@ from uuid import uuid4
 
 from feeds import QUERIES, NORMAL_QUERIES, US_ATTACK_QUERIES, PUBLISHERS, archive_ids, fetch, norm, parse_rss, rss_url
 from editorial import Claim, classify, render
+from fast_news import reviewed_fast
 
 CHANNEL='@CentralGeopolitica'
 STATE=Path('state.json')
@@ -275,6 +276,24 @@ def reviewed_media(key):
         raise Stop('Arquivo de mídia inválido ou acima do limite.')
     return (kind,path),row['relation']=='landmark'
 
+def publish_reviewed_fast(st, now):
+    for key, body, duplicates in reviewed_fast(now, st['facts'], verified_link):
+        media, landmark = reviewed_media(key)
+        if landmark:
+            body += ' Imagem de referência do local, não do ocorrido.'
+        st['pending'] = dict(fact=key, chain=key, at=now, normal=False)
+        persist(st)
+        mid = Telegram().publish(body, media=media)
+        for fact in (key, *duplicates):
+            st['facts'][fact] = now
+            st['pool'].pop(fact, None)
+        st['receipts'] = [r for r in st['receipts'] if now-r['at']<7*DAY][-99:]
+        st['receipts'].append(dict(message_id=mid,at=now,text=unescape(re.sub(r'<[^>]+>','',body))))
+        st['pending'] = None
+        persist(st)
+        return True
+    return False
+
 def run(mode):
     if mode=='validate':
         print('Permissão de publicação confirmada para @'+Telegram().validate()+'.')
@@ -299,6 +318,9 @@ def run(mode):
         print('Baseline concluída sem publicar.')
         return
     persist(st)
+    if publish_reviewed_fast(st, now):
+        print('Publicadas: 1.')
+        return
     if all(items is None for items in feeds.values()):
         raise Stop('Nenhum RSS acessível. Nenhuma publicação nesta execução.')
     telegram=None
