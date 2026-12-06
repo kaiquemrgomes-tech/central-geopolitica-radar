@@ -49,7 +49,8 @@ class Tests(unittest.TestCase):
         self.assertEqual(len(list(bot.ready(st,NOW))),1)
         st['last_normal']=NOW-1
         self.assertEqual(list(bot.ready(st,NOW)),[])
-        self.assertEqual(len(list(bot.ready(st,NOW+3600))),1)
+        self.assertEqual(list(bot.ready(st,NOW+1798)),[])
+        self.assertEqual(len(list(bot.ready(st,NOW+1799))),1)
     def test_excludes_speculation_and_operational_posts(self):
         for title in ['Missile launch ongoing', 'Após ataque do Irã contra Israel, suposta explosão atingiu edifício','Após ataque do Irã contra Israel, explosão atingiu base militar']:
             self.assertIsNone(classify(a('a',title)))
@@ -101,6 +102,15 @@ class Tests(unittest.TestCase):
         self.assertEqual(list(bot.ready(st,NOW,checked={c.key:{'event_at':NOW-60,'source_url':URL}},urgent_only=True)),[])
         self.assertIsNone(bot.event_time('Publicado em 2026-12-06 13:00 UTC'))
         self.assertEqual(bot.event_time('Aconteceu em 2026-12-06 13:00 UTC'),bot.event_time('Aconteceu em 2026-12-06 10:00 BRT'))
+
+    def test_scheduled_scan_uses_publication_time_when_event_time_missing(self):
+        st=state()
+        bot.ingest(st,{'pt':pair(NORMAL)},None,NOW)
+        c=classify(a('n',NORMAL))
+        rows=lambda now, checked: list(bot.ready(st,now,checked=checked,require_event_time=False))
+        self.assertEqual(len(rows(NOW,{})),1)
+        self.assertEqual(rows(NOW+bot.DAY+1,{}),[])
+        self.assertEqual(rows(NOW,{c.key:{'event_at':NOW-bot.DAY-1,'source_url':URL}}),[])
 
     def test_telegram_requests(self):
         api=bot.Telegram.__new__(bot.Telegram)
