@@ -8,8 +8,8 @@ on:
         options: [checks, validate, test, baseline]
         default: checks
   schedule:
-    - cron: '2,17,32,47 * * * *'
-    - cron: '7,12,22,27,37,42,52,57 * * * *'
+    - cron: '2,32 * * * *'
+    - cron: '7,12,17,22,27,37,42,47,52,57 * * * *'
   push:
     branches: [main]
     paths: ['bot.py', 'editorial.py', 'feeds.py', 'tests/**', '.github/workflows/radar.yml']
@@ -68,7 +68,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CRON_EXPRESSION: ${{ github.event.schedule }}
         run: |
-          if [ "$CRON_EXPRESSION" = '2,17,32,47 * * * *' ]; then
+          if [ "$CRON_EXPRESSION" = '2,32 * * * *' ]; then
             python3 bot.py scan
           else
             python3 bot.py watch

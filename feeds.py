@@ -13,6 +13,10 @@ QUERIES = {
     'pt': ('("ataque aéreo" OR mísseis OR invasão OR "ataque de drone" OR sirenes OR "defesa aérea" OR retaliação OR sanções OR cessar-fogo) when:1d', 'pt-BR', 'BR', 'BR:pt-419'),
     'en': ('(airstrike OR "missile strike" OR invasion OR "drone attack" OR "ballistic missiles" OR sirens OR "air defenses" OR retaliation OR sanctions OR ceasefire) when:1d', 'en-US', 'US', 'US:en'),
 }
+US_ATTACK_QUERIES = {
+    'us_pt': ('("EUA atacaram" OR "ataque dos EUA" OR SOUTHCOM OR CENTCOM) when:1d', 'pt-BR', 'BR', 'BR:pt-419'),
+    'us_en': ('("US struck" OR "US military strike" OR "US airstrike" OR SOUTHCOM OR CENTCOM) when:1d', 'en-US', 'US', 'US:en'),
+}
 NORMAL_QUERIES = {
     'global_pt': ('(sanções OR "acordo militar" OR "crise diplomática" OR bloqueio OR "minerais críticos" OR OTAN OR BRICS OR ONU OR "compra de armamentos" OR "disputa territorial") when:1d', 'pt-BR', 'BR', 'BR:pt-419'),
     'global_en': ('(sanctions OR coup OR "military agreement" OR "critical minerals" OR blockade OR NATO OR BRICS OR "UN Security Council" OR "arms deal" OR "trade agreement" OR "territorial dispute") when:1d', 'en-US', 'US', 'US:en'),
@@ -41,7 +45,7 @@ PUBLISHERS = {
  'armyrecognition.com':('ar','Army Recognition'), 'news.usni.org':('usni','USNI News'),
  'defenseone.com':('do','Defense One'), 'militarytimes.com':('dn','Military Times'),
  'theaviationist.com':('aviationist','The Aviationist'), 'noticias.uol.com.br':('uol','UOL'),
- 'poder360.com.br':('poder360','Poder360'),
+ 'poder360.com.br':('poder360','Poder360'), 'uol.com.br':('uol','UOL'), 'gov.br':('govbr','Governo do Brasil'), 'planalto.gov.br':('planalto','Presidência da República'),
 }
 
 def norm(value):

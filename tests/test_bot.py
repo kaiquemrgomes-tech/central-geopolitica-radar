@@ -112,6 +112,23 @@ class Tests(unittest.TestCase):
         self.assertEqual(rows(NOW+bot.DAY+1,{}),[])
         self.assertEqual(rows(NOW,{c.key:{'event_at':NOW-bot.DAY-1,'source_url':URL}}),[])
 
+    def test_v2_date_and_us_only_exception(self):
+        st=state()
+        bot.ingest(st,{'pt':pair()},None,NOW)
+        self.assertEqual(list(bot.ready(st,NOW,checked={},policy_v2=True)),[])
+        grant={'ataque:IR:IL:impacto': {'event_at':NOW,'source_url':'https://www.reuters.com/world/example/'}}
+        self.assertEqual(list(bot.ready(st,NOW,checked=grant,urgent_only=True,policy_v2=True)),[])
+        rows=list(bot.ready(st,NOW,checked=grant,policy_v2=True))
+        self.assertEqual(len(rows),1)
+        self.assertEqual(rows[0][2]['label'],'Reuters')
+        self.assertNotIn('\n',render(rows[0][1],rows[0][2],True))
+
+    def test_explicit_day_of_event(self):
+        stamp=1796572800  # 6 Dec 2026, 13h BRT
+        self.assertIsNotNone(bot.title_event_time('STF formou maioria neste domingo (6)',stamp))
+        self.assertIsNone(bot.title_event_time('Publicado neste domingo (6)',stamp))
+        self.assertIsNone(bot.title_event_time('STF formou maioria neste domingo (13)',stamp))
+
     def test_telegram_requests(self):
         api=bot.Telegram.__new__(bot.Telegram)
         api.base='https://example.invalid/'
@@ -122,6 +139,7 @@ class Tests(unittest.TestCase):
                 self.req=request
                 return io.BytesIO(b'{"ok":true,"result":{"message_id":99}}')
         api.http=Http()
+        api.chat='@fixture'
         self.assertEqual(api.publish('texto',12),99)
         data=json.loads(api.http.req.data)
         self.assertEqual(data['reply_parameters']['message_id'],12)

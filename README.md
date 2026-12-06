@@ -1,6 +1,6 @@
 # Radar Central Geopolítica
 
-Bot editorial para o canal `@CentralGeopolitica`, em Python 3 sem dependências externas. O fluxo normal está preparado para checar a cada 15 minutos. A publicação agendada está ativada neste repositório; defina `RADAR_ENABLED=false` para pausá-la. O detector leve intercalado checa extraordinários a cada cinco minutos, sujeito ao agendamento do GitHub. Não há IA nem serviço externo.
+Bot editorial para o canal `@CentralGeopolitica`, em Python 3 sem dependências externas. O fluxo normal está preparado para checar a cada 30 minutos. A publicação agendada está ativada neste repositório; defina `RADAR_ENABLED=false` para pausá-la. O detector leve intercalado checa exclusivamente ataques relevantes atribuídos aos EUA e já verificados, sujeito aos atrasos do GitHub. Não há IA nem serviço externo.
 
 ## Estrutura
 
@@ -31,9 +31,9 @@ Se o GitHub bloquear a gravação do estado, verifique em **Settings → Actions
 
 ## O que entra no canal
 
-- O detector consulta três RSS em português e inglês. A varredura de 15 minutos adiciona duas buscas globais de diplomacia, defesa, comércio e minerais. A lista de veículos reconhecidos é maior, mas o Google News decide o que indexar. A data de publicação do RSS define a janela de 24 horas e não é apresentada como data do fato.
+- O detector consulta três RSS em português e inglês. A varredura de 30 minutos inclui duas buscas globais de diplomacia, defesa, comércio e minerais. A lista de veículos reconhecidos é maior, mas o Google News decide o que indexar. A data do RSS filtra matérias novas; a data do fato é verificada separadamente.
 - Notícias brasileiras graves têm prioridade. Um comunicado do órgão competente ou dois grupos de mídia aceitos podem liberar uma notícia. Para fatos internacionais, o código exige duas fontes de grupos distintos com a mesma classificação em uma janela comum. Uma republicação de agência pode não ser identificada como tal pelo RSS; é uma proteção aproximada, não checagem jornalística perfeita.
-- Até uma publicação por varredura e uma notícia normal por janela móvel de 60 minutos. Notícias normais não selecionadas não ficam na fila. Extraordinários elegíveis não entram nessa cota e saem na próxima execução disponível. Não há publicação vazia. Durante um conflito, o programa só publica fatos retrospectivos, já noticiados publicamente, e consequências confirmadas, como resgate ou reabertura. **Não transmite alertas operacionais em tempo real, posições, rotas, alvos, interceptações ou lançamentos em curso.** A visita a `sh1n.org` só contabiliza novos itens explicitamente retrospectivos; não republica relatos nem transforma uma fonte anônima em confirmação. Se a página mudar, essa contagem pode deixar de funcionar.
+- Até uma publicação por varredura e uma notícia normal por janela móvel de 30 minutos. Notícias normais não selecionadas não ficam na fila. Apenas ataques verificados dos EUA não entram nessa cota e saem na próxima execução disponível. Não há publicação vazia. Durante um conflito, o programa só publica fatos retrospectivos, já noticiados publicamente, e consequências confirmadas, como resgate ou reabertura. **Não transmite alertas operacionais em tempo real, posições, rotas, alvos, interceptações ou lançamentos em curso.** A visita a `sh1n.org` só contabiliza novos itens explicitamente retrospectivos; não republica relatos nem transforma uma fonte anônima em confirmação. Se a página mudar, essa contagem pode deixar de funcionar.
 - Posts em PT-BR por modelos, até 600 caracteres visíveis, com bandeiras, marcação HTML e um único link de notícia. Para ataques, as bandeiras exigem atribuição explícita de país atacante e afetado; casos ambíguos e bases de terceiros ficam fora da publicação automática. Sem IA, o modelo não traduz matérias completas nem infere autoria, horário, número de vítimas ou danos.
 - Identificadores de artigos e tipos de fato evitam repetições. O encadeamento usa os países na ordem atacante/afetado e a última mensagem da sequência: tipos de atualização distintos podem sair como respostas. A sequência expira após 24 h sem atualização. Incidentes distintos entre o mesmo par podem ser agrupados; para evitar postar dados incertos, o código não tenta separá-los com localizações precisas. Repetições do mesmo tipo de fato na mesma cadeia são suprimidas; resgates, evacuações e balanços isolados não saem automaticamente.
 - Foto e vídeo não são adivinhados nem baixados de links externos. O padrão é texto. Para liberar mídia manualmente, coloque um JPG ou MP4 revisado em `media/` e anote em `media/reviewed.json` a chave editorial estável da alegação, o arquivo, o tipo e a relação. Exemplo para uso estritamente editorial, não um item real:
@@ -53,7 +53,7 @@ Use `event` somente quando conferir autoria, data, contexto e direito de reutili
 
 ## Recência e frequência
 
-O radar prioriza matérias publicadas nas últimas 24 horas; não exige a hora exata do fato. Quando uma data explícita corroborada ou um registro em `eventos-verificados.json` confirma que o fato é antigo, ele continua excluído. A checagem de fontes e relevância permanece. Notícias normais têm intervalo mínimo de 30 minutos; os alertas extraordinários continuam fora desse intervalo. Sem candidato elegível, não há publicação.
+A janela é de 24 horas desde o acontecimento. O código aceita data explícita corroborada no título, ou um registro verificado em `eventos-verificados.json`; sem evidência suficiente, não publica. A varredura normal ocorre a cada 30 minutos e o detector mais frequente é exclusivo de ataques relevantes dos EUA. Uma notícia por rodada, sem fila de pautas secundárias. O estado guarda comprovantes dos envios confirmados por até sete dias.
 
 ## Estado, segurança e falhas
 

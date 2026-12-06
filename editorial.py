@@ -45,6 +45,8 @@ def classify(a):
     s=norm(a.title)
     if not a.group or not a.url or has(DOUBT,s): return None
     if a.feed=='br':
+        if has(r'\b(stf|supremo)\b.*\b(formou|forma|atinge|atingiu)\b.*\bmaioria\b.*\b(dosimetria)\b',s) and has(r'\b(valida\w*|favor|constitucionalidade)\b',s):
+            return Claim('br','dosimetria-maioria',('BR',),'O STF formou maioria a favor da Lei da Dosimetria.',False)
         if has(r'\b(stf|supremo)\b.*\bconden(?:a|ou)\b.*\b(golpe|trama golpista)\b',s):
             return Claim('br','condenacao',('BR',),'O STF anunciou uma condenação relacionada a uma tentativa de golpe.',True)
         if has(r'\b(stf|supremo)\b.*\babsolv(?:e|eu)\b.*\b(golpe|trama golpista)\b',s):
@@ -57,6 +59,10 @@ def classify(a):
                     return Claim('br',topic+'-'+verb,('BR',),f'O Legislativo brasileiro {verb} uma proposta sobre {pretty}.')
         return None
     if has(LIVE,s): return None
+    us = word(NAMES['US'][1])
+    if has(us+r'\s+(?:(?:military|forces|militares)\s+)?(?:struck|attacked|atacam|ataca|atacaram|atacou|atinge|atingiu|bombardeou)\b|\b(?:ataque|bombardeio) (?:dos?|de) '+us,s) and has(r'\b(significant damage|extensive damage|critical infrastructure|large.scale|destroyed|danos significativos|danos extensos|infraestrutura critica|larga escala|destruiu|deixou mortos|killing|killed|mata|matou)\b',s):
+        target = next((k for k,(_,pat) in NAMES.items() if k!='US' and has(r'\b(?:contra|em|no|na|on|in|against) '+word(pat),s)),None)
+        return Claim('ataque','impacto',('US',target) if target else ('US',),'Foi reportado um ataque dos Estados Unidos com consequências significativas.',True,'⚡')
     codes=tuple(k for k,(_,pattern) in NAMES.items() if has(word(pattern),s))
     # Somente ataques já ocorridos, com papéis explícitos e fatos reportados publicamente.
     if len(codes)==2 and has(r'\b(apos|depois de|after|following|aftermath)\b',s):
@@ -99,14 +105,19 @@ def render(c,source,landmark=False):
     prefix=c.marker.join(flags[:2])+''.join(flags[2:]) if len(flags)>1 else flags[0]+c.marker
     names=[html.escape(NAMES[k][0]) for k in c.codes]
     out=prefix+' — '+('<b>URGENTE:</b> ' if c.urgent else '')
-    if c.family=='ataque':
+    if c.family=='ataque' and c.sentence.startswith('Foi reportado'):
+        out+=html.escape(c.sentence).replace('Estados Unidos','<b>Estados Unidos</b>')
+    elif c.family=='ataque':
         out+=f'Após ataque de <b>{names[0]}</b> contra <b>{names[1]}</b>: '+html.escape(c.sentence)
     elif c.family=='br':
         out+=html.escape(c.sentence).replace('STF','<b>STF</b>').replace('presidente da República','<b>presidente da República</b>').replace('Legislativo brasileiro','<b>Legislativo brasileiro</b>')
     else:
         out+='<b>'+' e '.join(names)+'</b>: '+html.escape(c.sentence)
-    out+=' Segundo <a href="'+html.escape(source['url'],quote=True)+'">'+html.escape(source['label'])+'</a>.'
-    if landmark: out+='\nImagem de referência do local, não do ocorrido.'
+    if not source.get('url'):
+        if source.get('label'): out+=' Segundo '+html.escape(source['label'])+'.'
+    else:
+        out+=' Segundo <a href="'+html.escape(source['url'],quote=True)+'">'+html.escape(source['label'])+'</a>.'
+    if landmark: out+=' Imagem de referência do local, não do ocorrido.'
     if len(html.unescape(re.sub(r'<[^>]+>','',out)).encode('utf-16-le'))//2>600:
         raise ValueError('texto acima de 600 caracteres')
     return out

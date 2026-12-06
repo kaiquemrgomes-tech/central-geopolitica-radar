@@ -1,6 +1,8 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
+from html import unescape
+from urllib.parse import urlsplit
 from datetime import datetime, timedelta, timezone
 import json
 import os
@@ -12,7 +14,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 from uuid import uuid4
 
-from feeds import QUERIES, NORMAL_QUERIES, archive_ids, fetch, norm, parse_rss, rss_url
+from feeds import QUERIES, NORMAL_QUERIES, US_ATTACK_QUERIES, PUBLISHERS, archive_ids, fetch, norm, parse_rss, rss_url
 from editorial import Claim, classify, render
 
 CHANNEL='@CentralGeopolitica'
@@ -68,7 +70,9 @@ class Telegram:
     def publish(self,text,reply=None,media=None):
         payload={'chat_id':self.chat,'parse_mode':'HTML'}
         if reply is not None:
-            payload['reply_parameters']={'message_id':reply,'allow_sending_without_reply':True}
+            if self.chat==CHANNEL:
+                payload['chat_id']=self.call('getChat',{'chat_id':self.chat})['id']
+            payload['reply_parameters']={'message_id':reply,'allow_sending_without_reply':False}
         method='sendMessage'
         if media:
             kind,_=media
@@ -89,8 +93,9 @@ def collect(light=False):
             print(f'RSS indisponível: {k}.')
             return k,None
     with ThreadPoolExecutor(max_workers=3) as pool:
-        specs=QUERIES if light else {**QUERIES, **NORMAL_QUERIES}
+        specs=US_ATTACK_QUERIES if light else {**QUERIES, **NORMAL_QUERIES, **US_ATTACK_QUERIES}
         feeds=dict(pool.map(one,specs.items()))
+    if light: return feeds,None
     try: archive=archive_ids(fetch('https://sh1n.org/'))
     except Exception:
         archive=None
@@ -98,11 +103,12 @@ def collect(light=False):
     return feeds,archive
 
 def empty():
-    return dict(version=1,baseline={},seen={},archive={},pool={},chains={},facts={},last_normal=0,pending=None)
+    return dict(version=1,baseline={},seen={},archive={},pool={},chains={},facts={},last_normal=0,pending=None,receipts=[])
 
 def read_state():
     if not STATE.exists(): return empty()
     st=json.loads(STATE.read_text())
+    st.setdefault('receipts',[])
     if set(st)!=set(empty()) or st.get('version')!=1:
         raise Stop('Estado inválido. Não foi reiniciado.')
     return st
@@ -134,6 +140,21 @@ def event_time(title):
     except ValueError:
         return None
 
+def title_event_time(title,published):
+    exact=event_time(title)
+    if exact is not None: return exact
+    # Date the event, not the publication. Accept explicit relative days only
+    # if they qualify an action and the outlet's own calendar date agrees.
+    s=norm(title)
+    action=r'\b(?:ocorreu|aconteceu|assinou|assinaram|aprovou|aprovaram|condenou|absolveu|formou|forma|atingiu|atacou|atacaram|matou|fechou)\b'
+    d=re.search(r'\b(?:neste|nesta|nesse|nessa) (segunda(?:-feira)?|terca(?:-feira)?|quarta(?:-feira)?|quinta(?:-feira)?|sexta(?:-feira)?|sabado|domingo)\s*\((\d{1,2})\)',s)
+    if not d or not re.search(action,s) or not published: return None
+    local=datetime.fromtimestamp(published,timezone(timedelta(hours=-3)))
+    weekday=['segunda','terca','quarta','quinta','sexta','sabado','domingo'].index(d[1].split('-')[0])
+    if local.weekday()!=weekday or local.day!=int(d[2]): return None
+    # Use the start of the day: reject when the whole possible interval is not recent.
+    return int(local.replace(hour=0,minute=0,second=0,microsecond=0).timestamp())
+
 def editorial_dates():
     path=Path('eventos-verificados.json')
     if not path.exists(): return {}
@@ -141,6 +162,25 @@ def editorial_dates():
     if not isinstance(data,dict):
         raise Stop('Arquivo de verificação editorial inválido.')
     return data
+
+def is_us_attack(c):
+    return c.family=='ataque' and bool(c.codes) and c.codes[0]=='US' and c.kind=='impacto'
+
+def verified_link(url):
+    try:
+        p=urlsplit(url)
+        if p.scheme!='https' or not p.hostname or p.username or p.password: return None
+        return next((label for domain,(_,label) in PUBLISHERS.items() if p.hostname==domain or p.hostname.endswith('.'+domain)),None)
+    except (TypeError,ValueError):
+        return None
+
+def impact_points(c,sources):
+    h=' '.join(norm(s.get('title','')) for s in sources.values())
+    strategic = c.family=='br' or c.kind in {'cessar-fogo','acordo-defesa','acordo-comercial','rota-fechada','impacto','minerais-criticos','sancoes'}
+    central = c.family in {'br','ataque'} or bool(set(c.codes)&{'BR','US','CN','RU','IN','GB','FR','DE','IR','UA','IL','TW','JP','KR','KP','SA'})
+    concrete = bool(re.search(r'\b\d+\b|\b(?:danos significativos|extensive damage|critical infrastructure)\b',h))
+    consequence = c.kind in {'cessar-fogo','rota-fechada','impacto','sancoes','acordo-defesa','impeachment','condenacao','absolvicao'}
+    return sum((True,strategic,central,concrete,consequence))  # fato novo, após verificar sua data
 
 def ingest(st,feeds,archive,now,baseline=False):
     seen=st['seen']
@@ -158,7 +198,7 @@ def ingest(st,feeds,archive,now,baseline=False):
                 row=st['pool'].setdefault(c.key,dict(first=now,claim=asdict(c),sources={}))
                 prior=row['sources'].get(a.group)
                 if prior is None or a.date>prior['date']:
-                    row['sources'][a.group]=dict(label=a.label,url=a.url,date=a.date,event_at=event_time(a.title))
+                    row['sources'][a.group]=dict(label=a.label,url=a.url,date=a.date,event_at=title_event_time(a.title,a.date),title=a.title)
     if archive is not None:
         count=len(set(archive)-st['archive'].keys())
         if count and not baseline and 'archive' in st['baseline']:
@@ -170,27 +210,31 @@ def ingest(st,feeds,archive,now,baseline=False):
     st['chains']={k:v for k,v in st['chains'].items() if now-v['at']<DAY}
     st['pool']={k:v for k,v in st['pool'].items() if now-v['first']<DAY and k not in st['facts']}
 
-def ready(st,now,checked=None,urgent_only=False,*,require_event_time=True):
+def ready(st,now,checked=None,urgent_only=False,*,require_event_time=True,policy_v2=False):
     rows=sorted(st['pool'].items(),key=lambda kv:(not kv[1]['claim']['urgent'],kv[1]['first'],kv[0]))
     for key,row in rows:
         c=Claim(**row['claim'])
-        if not c.urgent and (urgent_only or now-st['last_normal']<NORMAL_INTERVAL): continue
+        exempt = is_us_attack(c) if policy_v2 else c.urgent
+        if not exempt and (urgent_only or now-st['last_normal']<NORMAL_INTERVAL): continue
         if key in st['facts']: continue
         sources={group:src for group,src in row['sources'].items() if now-DAY<=src['date']<=now+300}
         officials=set()
         if c.family=='br':
-            officials=({'stf'} if c.kind in {'condenacao','absolvicao'} else {'camara','senado'}) & sources.keys()
+            officials=({'stf'} if c.kind in {'condenacao','absolvicao','dosimetria-maioria'} else {'camara','senado'}) & sources.keys()
         if officials:
             src=sources[sorted(officials)[0]]
         else:
             pairs=[(g,v) for g,v in sources.items() if any(other!=g and abs(v['date']-w['date'])<=6*3600 for other,w in sources.items())]
             if not pairs: continue
             _,src=max(pairs,key=lambda pair:pair[1]['date'])
+        if policy_v2 and impact_points(c,sources)<3: continue
         if checked is not None:
             if c.family=='ataque' and c.kind not in {'impacto','entrada','rota'}:
                 continue
             times=[v['event_at'] for v in sources.values() if v.get('event_at') is not None]
-            reliable_time = next((t for t in times if times.count(t)>=2),None)
+            reliable_time = next((t for t in sorted(set(times),reverse=True) if times.count(t)>=2),None)
+            if reliable_time is None and officials:
+                reliable_time=src.get('event_at')
             record=checked.get(key)
             if isinstance(record,dict) and isinstance(record.get('event_at'),int) and record.get('source_url','').startswith('https://'):
                 reliable_time=record['event_at']
@@ -198,6 +242,14 @@ def ready(st,now,checked=None,urgent_only=False,*,require_event_time=True):
                 if require_event_time: continue
             elif not now-DAY<=reliable_time<=now:
                 continue
+            if policy_v2:
+                src=dict(src)
+                reference=record.get('source_url','') if isinstance(record,dict) else ''
+                label=verified_link(reference)
+                if label:
+                    src.update(url=reference,label=label)
+                else:
+                    src['url']=''
         yield key,c,src
 
 def reviewed_media(key):
@@ -226,13 +278,13 @@ def run(mode):
     now=int(time.time())
     light=mode=='watch'
     feeds,archive=collect(light=True) if light else collect()
-    first=not any(k in st['baseline'] for k in QUERIES)
+    first=not any(k in st['baseline'] for k in (*QUERIES,*US_ATTACK_QUERIES))
     ingest(st,feeds,archive,now,baseline=(first or mode=='baseline'))
     if first or mode=='baseline':
         st['pool']={}
         persist(st)
         if not all(feeds.get(k) is not None for k in QUERIES):
-            raise Stop('Baseline parcial: repita com os três RSS disponíveis.')
+            raise Stop('Baseline parcial: repita com os RSS disponíveis.')
         print('Baseline concluída sem publicar.')
         return
     persist(st)
@@ -240,25 +292,27 @@ def run(mode):
         raise Stop('Nenhum RSS acessível. Nenhuma publicação nesta execução.')
     telegram=None
     count=0
-    for key,c,source in ready(st,now,checked=editorial_dates(),urgent_only=light,require_event_time=False):
+    for key,c,source in ready(st,now,checked=editorial_dates(),urgent_only=light,policy_v2=True):
         if count>=1: break
         media,landmark=reviewed_media(key)
         body=render(c,source,landmark)
         telegram=telegram or Telegram()
-        parent=st['chains'].get(c.chain,{}).get('message_id') if c.family=='ataque' else None
-        st['pending']=dict(fact=key,chain=c.chain,at=now,normal=not c.urgent)
+        parent=st['chains'].get(c.chain,{}).get('message_id') if c.family=='ataque' and len(c.codes)>1 else None
+        st['pending']=dict(fact=key,chain=c.chain,at=now,normal=not is_us_attack(c))
         persist(st)
         mid=telegram.publish(body,parent,media)
         st['chains'][c.chain]=dict(at=now,message_id=mid)
         st['facts'][key]=now
         st['pool'].pop(key,None)
-        if not c.urgent: st['last_normal']=now
+        if not is_us_attack(c): st['last_normal']=now
+        st['receipts']=[r for r in st['receipts'] if now-r['at']<7*DAY][-99:]
+        st['receipts'].append(dict(message_id=mid,at=now,text=unescape(re.sub(r'<[^>]+>','',body))))
         st['pending']=None
         persist(st)
         count+=1
     # Uma notícia normal que não venceu a seleção não fica para a próxima rodada.
     if not light:
-        st['pool']={k:v for k,v in st['pool'].items() if v['claim']['urgent']}
+        st['pool']={k:v for k,v in st['pool'].items() if is_us_attack(Claim(**v['claim']))}
     persist(st)
     print(f'Publicadas: {count}.')
 
