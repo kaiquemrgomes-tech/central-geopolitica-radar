@@ -61,7 +61,7 @@ def reviewed_fast(now, facts, verified_link, path=Path('ataques-revisados.json')
         if not confirmed:
             # Preserve uncertainty in the submitted prose, not in a source label.
             plain = norm(body.replace('*', ''))
-            if not re.search(r'\b(?:teria(?:m)?|ha relatos de|foi relatad[oa]|foram relatad[oa]s|ainda nao (?:foi|foram) confirmad[oa]s?)\b', plain):
+            if not re.search(r'\b(?:teria(?:m)?|ha relatos de|foi (?:relatad[oa]|ouvid[oa]|vist[oa])|foram (?:relatad[oa]s|ouvid[oa]s|vist[oa]s)|ainda nao (?:foi|foram) confirmad[oa]s?)\b', plain):
                 continue
             marker = '⚡'
         flags = [flag(c) for c in codes]
