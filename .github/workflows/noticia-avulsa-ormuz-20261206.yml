@@ -1,0 +1,58 @@
+name: Notícia avulsa Ormuz
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/noticia-avulsa-ormuz-20261206.yml']
+permissions:
+  contents: read
+jobs:
+  enviar:
+    if: github.run_attempt == 1 && github.run_number == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Publicar notícia autorizada
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from urllib.request import Request, urlopen
+          from bot import Telegram, Stop
+          body = ('🇮🇷⚡🇺🇸 — <b>Irã diz ter capturado drone americano no Estreito de Ormuz</b>\n\n'
+                  'A <b>Marinha da Guarda Revolucionária do Irã</b> afirmou neste domingo (6) '
+                  'que tomou o controle de um drone identificado por ela como <b>MQM-170 Outlaw</b> '
+                  'e o fez pousar intacto. A alegação não foi confirmada de forma independente.')
+          urls = (
+              'https://upload.wikimedia.org/wikipedia/commons/7/7c/QeshmIsland_NASA.jpg',
+              'https://eoimages.gsfc.nasa.gov/images/imagerecords/7000/7460/qeshmisland_l7_2001174_lrg.jpg'
+          )
+          photo = None
+          for url in urls:
+              try:
+                  with urlopen(Request(url, headers={'User-Agent':'CentralGeopolitica/1.0 (editorial use)'}), timeout=12) as r:
+                      data = r.read(9_500_001)
+                  if 1024 < len(data) <= 9_500_000 and data.startswith(b'\xff\xd8\xff') and data.endswith(b'\xff\xd9'):
+                      photo = data
+                      break
+              except Exception:
+                  pass
+          try:
+              tg = Telegram()
+              with TemporaryDirectory() as tmp:
+                  if photo:
+                      f=Path(tmp)/'qeshm.jpg'
+                      f.write_bytes(photo)
+                      mid=tg.publish(body+'\n\nImagem de arquivo da região: NASA/Jesse Allen.',media=('photo',f))
+                      print('MIDIA_CONFIRMADA=FOTO')
+                  else:
+                      mid=tg.publish(body)
+                      print('MIDIA_CONFIRMADA=TEXTO')
+              print('IRAN_PUBLICADA_ID='+str(mid))
+          except Stop as e:
+              raise SystemExit(str(e)) from None
+          PY
