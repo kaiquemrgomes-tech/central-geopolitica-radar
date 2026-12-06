@@ -202,7 +202,7 @@ def run(mode):
     telegram=None
     count=0
     for key,c,source in ready(st,now):
-        if count>=5: break
+        if count>=1: break
         media,landmark=reviewed_media(key)
         body=render(c,source,landmark)
         telegram=telegram or Telegram()
@@ -217,6 +217,9 @@ def run(mode):
         st['pending']=None
         persist(st)
         count+=1
+    # Uma notícia normal que não venceu a seleção não fica para a próxima hora.
+    st['pool']={k:v for k,v in st['pool'].items() if v['claim']['urgent']}
+    persist(st)
     print(f'Publicadas: {count}.')
 
 def main():
