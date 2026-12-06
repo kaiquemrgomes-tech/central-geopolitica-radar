@@ -1,0 +1,45 @@
+name: Teste inicial do radar
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/teste-inicial.yml]
+permissions:
+  contents: read
+concurrency:
+  group: central-geopolitica-radar
+  cancel-in-progress: false
+jobs:
+  test:
+    if: github.run_attempt == 1 && github.run_number == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Enviar uma publicação de teste ao canal autorizado
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_TEST_CHAT: '@CentralGeopolitica'
+        run: python3 bot.py test
+  baseline:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - name: Preparar origem sem publicar notícias
+        env:
+          SAVE_TO_GIT: 'true'
+        run: |
+          if test -e state.json; then
+            echo 'Estado já existe; nada foi reiniciado.'
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          python3 bot.py baseline
