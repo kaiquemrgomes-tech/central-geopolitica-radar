@@ -1,0 +1,35 @@
+name: Publicação avulsa de 6 de dezembro
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/noticia-gambia-06dez.yml]
+permissions:
+  contents: read
+concurrency:
+  group: central-geopolitica-radar
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.run_attempt == 1 && github.run_number == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Publicar uma única notícia verificada
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          NEWS_HTML: |-
+            🇬🇲 — <b>Adama Barrow foi reeleito presidente da Gâmbia</b> e conquistou um terceiro mandato. A Comissão Eleitoral anunciou neste domingo (6) que ele obteve <b>39,3% dos votos</b> na eleição de sábado, à frente de Ousainou Darboe.
+            
+            Barrow governa desde 2017 e foi eleito para mais cinco anos. A <a href="https://apnews.com/article/gambia-election-bb0f65c7554772af2c37189d6b6f079f">Associated Press</a> confirmou o resultado.
+        run: |
+          python3 - <<'PY'
+          import html, os, re
+          from bot import Telegram
+          text = os.environ['NEWS_HTML']
+          assert len(html.unescape(re.sub(r'<[^>]+>', '', text)).encode('utf-16-le')) // 2 <= 600
+          mid = Telegram('@CentralGeopolitica').publish(text)
+          print(f'Publicação confirmada; message_id={mid}.')
+          PY
