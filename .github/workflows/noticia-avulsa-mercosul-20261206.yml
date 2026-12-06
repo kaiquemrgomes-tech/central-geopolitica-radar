@@ -1,0 +1,34 @@
+name: Notícia avulsa - Mercosul 6 de dezembro
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/noticia-avulsa-mercosul-20261206.yml']
+permissions:
+  contents: read
+jobs:
+  publicar:
+    if: github.run_attempt == 1 && github.run_number == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Publicar no canal
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          from bot import Telegram
+          text = "🇦🇷⚡🇧🇷 — <b>Javier Milei</b> acusou <b>Lula</b> neste domingo (6) de tentar impor uma política protecionista ao <a href=\"https://www.cnnbrasil.com.br/blogs/luciana-taddeo/internacional/milei-diz-que-lula-quer-impor-protecionismo-e-prejudicar-mercosul/\">Mercosul</a>. A reação veio dois dias depois de Lula anunciar que o <b>Brasil passará a negociar acordos comerciais por conta própria</b> diante de iniciativas unilaterais de outros membros. Na cúpula, Milei afirmou que a Argentina não aceitará vetos ao seu acordo com os <b>EUA</b>."
+          result = Telegram().call('sendMessage', {
+              'chat_id': '@CentralGeopolitica',
+              'text': text,
+              'parse_mode': 'HTML',
+              'link_preview_options': {'is_disabled': True},
+          })
+          mid = result.get('message_id')
+          if type(mid) is not int or mid <= 0:
+              raise SystemExit('Telegram não confirmou a publicação')
+          print(f'MERCOSUL_AVULSA_ID={mid}')
+          PY
