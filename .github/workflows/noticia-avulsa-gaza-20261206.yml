@@ -1,0 +1,31 @@
+name: Notícia avulsa Gaza
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/noticia-avulsa-gaza-20261206.yml']
+permissions:
+  contents: read
+jobs:
+  publicar:
+    if: github.run_attempt == 1 && github.run_number == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Publicar notícia autorizada
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          from bot import Telegram, Stop
+
+          text=('🇮🇱⚡🇵🇸 — Israel anunciou neste domingo (6) que matou <b>Nafez Sabih</b>, chefe do braço militar do <b>Hamas</b>, em um ataque na Cidade de Gaza. '
+                'O Hamas disse que outros <b>três comandantes</b> morreram no mesmo ataque. '
+                'Segundo o hospital Al-Shifa, o total foi de <b>seis mortos e oito feridos</b>, informou a <a href="https://apnews.com/article/47441d4acef979e171e5b765d8ea0e25">Associated Press</a>.')
+          try:
+              print('GAZA_PUBLICADA_ID='+str(Telegram().publish(text)))
+          except Stop as e:
+              raise SystemExit(str(e)) from None
+          PY
