@@ -1,6 +1,6 @@
 # Radar Central Geopolítica
 
-Bot editorial para o canal `@CentralGeopolitica`, em Python 3 sem dependências externas. O fluxo normal está preparado para checar a cada 15 minutos. Mantenha `RADAR_ENABLED` ausente ou `false` enquanto a revisão editorial estiver em andamento. O detector leve intercalado checa extraordinários a cada cinco minutos, sujeito ao agendamento do GitHub. Não há IA nem serviço externo.
+Bot editorial para o canal `@CentralGeopolitica`, em Python 3 sem dependências externas. O fluxo normal está preparado para checar a cada 15 minutos. A publicação agendada está ativada neste repositório; defina `RADAR_ENABLED=false` para pausá-la. O detector leve intercalado checa extraordinários a cada cinco minutos, sujeito ao agendamento do GitHub. Não há IA nem serviço externo.
 
 ## Estrutura
 
@@ -25,7 +25,7 @@ O `state.json` é criado na primeira baseline. Não apague esse arquivo depois d
 4. Abra **Actions → Radar Central Geopolítica → Run workflow** na branch padrão. Rode **checks** primeiro. Depois, rode **validate** para conferir, sem publicação, se o bot é administrador com permissão de postar no canal. Para testar a publicação primeiro em outro canal, adicione o bot como administrador do canal de teste e crie a variável `TELEGRAM_TEST_CHAT` em **Settings → Secrets and variables → Actions → Variables**, com o @ do canal ou seu ID.
 5. Rode **test**. Isso envia **uma publicação real de teste** para `TELEGRAM_TEST_CHAT` ou, se ela não estiver definida, para **@CentralGeopolitica**. Confira a mensagem no Telegram e o `message_id` no resultado. Para postar só em nome do canal, mantenha **Assinar mensagens** desativado. O teste não altera a fila de notícias.
 6. Rode **baseline** e confirme que terminou com sucesso **sem publicar**. Os itens que já estavam no RSS são marcados como vistos. Se um RSS estiver fora do ar, o teste falha como baseline parcial: repita antes de ativar.
-7. Em **Actions → Variables**, crie `RADAR_ENABLED` com valor literal `true`. Somente então a agenda publica. Para pausar, troque a variável para `false` ou desative o workflow. Não mantenha o Muse e este radar publicando as mesmas pautas em paralelo, pois os sistemas não compartilham o histórico.
+7. A agenda está habilitada. Para pausar, defina `RADAR_ENABLED` como `false` em **Settings → Secrets and variables → Actions → Variables** ou desative o workflow. Para retomar, defina a variável como `true` e habilite o workflow se tiver sido desativado. Não mantenha o Muse e este radar publicando as mesmas pautas em paralelo, pois os sistemas não compartilham o histórico.
 
 Se o GitHub bloquear a gravação do estado, verifique em **Settings → Actions → General** se a política da conta permite a permissão `contents: write` declarada pelo workflow. Confirme também se regras da branch padrão permitem o push do GitHub Actions. Não exponha o Secret nem enfraqueça regras de um projeto compartilhado para contornar isso; use um repositório dedicado.
 
@@ -57,12 +57,12 @@ O radar se cala se só souber a data de publicação. Para liberar uma notícia,
 
 ## Estado, segurança e falhas
 
-O estado contém hashes de itens vistos, metadados de candidatos reduzidos e IDs de mensagens; é público em repositórios públicos. O código não grava ou imprime o token, não imprime o URL autenticado e não segue redirecionamentos em requisições ao Telegram. Em uma falha depois de reservar uma publicação, o radar **pausa para não repetir**. Para recuperar: desligue `RADAR_ENABLED`, confira se o post existe no canal, e só então resolva a entrada `pending` no `state.json`. Se foi publicado, adicione em `facts` o par `pending.fact: pending.at`, em `chains` o par `pending.chain: {"at": pending.at, "message_id": ID_REAL}`, atualize `last_normal` para `pending.at` se `pending.normal` for verdadeiro e remova o fato de `pool`. Depois defina `pending` como `null`. Se não foi publicado e você quer permitir nova tentativa, basta limpar `pending`; confirme o canal antes. Reative apenas depois de salvar. Isso não é garantia de entrega exatamente uma vez: as gravações no Git e a publicação no Telegram são serviços separados.
+O estado contém hashes de itens vistos, metadados de candidatos reduzidos e IDs de mensagens; é público em repositórios públicos. O código não grava ou imprime o token, não imprime o URL autenticado e não segue redirecionamentos em requisições ao Telegram. Em uma falha depois de reservar uma publicação, o radar **pausa para não repetir**. Para recuperar: defina `RADAR_ENABLED=false`, confira se o post existe no canal, e só então resolva a entrada `pending` no `state.json`. Se foi publicado, adicione em `facts` o par `pending.fact: pending.at`, em `chains` o par `pending.chain: {"at": pending.at, "message_id": ID_REAL}`, atualize `last_normal` para `pending.at` se `pending.normal` for verdadeiro e remova o fato de `pool`. Depois defina `pending` como `null`. Se não foi publicado e você quer permitir nova tentativa, basta limpar `pending`; confirme o canal antes. Reative apenas depois de salvar. Isso não é garantia de entrega exatamente uma vez: as gravações no Git e a publicação no Telegram são serviços separados.
 
 ## Limites do gratuito
 
 - Cinco minutos é o **intervalo mínimo do agendador** do GitHub, não um SLA. Pode atrasar ou pular em períodos de carga. O RSS também pode demorar, omitir notícias ou bloquear temporariamente; “urgente” não significa envio instantâneo. Repositórios públicos podem ter seu agendamento desativado após 60 dias sem atividade.
-- Runners padrão do GitHub são gratuitos em repositórios públicos. Repositórios privados têm franquia conforme o plano; a cada quinze minutos são até 96 execuções por dia, então não conte com custo zero em um repositório privado.
+- Runners padrão do GitHub são gratuitos em repositórios públicos. Repositórios privados têm franquia conforme o plano; com o detector de cinco minutos são até 288 execuções por dia, então não conte com custo zero em um repositório privado.
 - Esta versão não usa IA nem API paga de texto. Para resumo semântico com IA hospedada, seria preciso integrar um provedor, sujeito à franquia e à cobrança dele. Não há promessa de API gratuita.
 - Testes locais: `python3 -m unittest discover -s tests -v`. O envio real só é confirmado executando **test** com o seu Secret, no seu repositório.
 
