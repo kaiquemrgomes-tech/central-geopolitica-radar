@@ -1,0 +1,64 @@
+name: Notícia avulsa de 06-12
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/noticia-avulsa-20261206.yml']
+permissions:
+  contents: read
+jobs:
+  enviar:
+    if: github.run_attempt == 1 && github.run_number == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Publicar notícia autorizada
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import re
+          import unicodedata
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from urllib.request import Request, urlopen
+          from bot import Telegram, Stop
+          body = ('🇧🇷 — <b>STF forma maioria a favor da Lei da Dosimetria</b>\n\n'
+                  'Com o voto de <b>Flávio Dino</b> neste domingo (6), o placar chegou a <b>6 a 0</b>. '
+                  'A lei pode reduzir as penas de Jair Bolsonaro e de outros condenados pela trama golpista ligada aos atos de 8 de Janeiro.\n\n'
+                  'O julgamento virtual segue até <b>15 de dezembro</b>. A aplicação da lei está suspensa até o fim da análise.')
+          def read(url, limit):
+              with urlopen(Request(url, headers={'User-Agent': 'Mozilla/5.0'}), timeout=10) as r:
+                  return r.read(limit)
+          try:
+              page = read('https://t.me/s/CentralGeopolitica', 2_000_000).decode('utf-8','replace')
+              blocks = re.split(r'data-post="(?:CentralGeopolitica)/([0-9]+)"', page, flags=re.I)
+              for i in range(1, len(blocks), 2):
+                  plain = ''.join(ch for ch in unicodedata.normalize('NFKD', blocks[i+1].lower()) if not unicodedata.combining(ch))
+                  if 'dosimetria' in plain and 'maioria' in plain and ('dino' in plain or 'stf' in plain):
+                      print('JA_PUBLICADA_ID='+blocks[i])
+                      raise SystemExit(0)
+          except Exception:
+              print('Sem confirmação pela página pública do canal.')
+          photo = b''
+          try:
+              photo = read('https://agenciabrasil.ebc.com.br/sites/default/files/thumbnails/image/11042023-pzzb9239.jpg?itok=pS5HgmJA', 9_500_001)
+          except Exception:
+              pass
+          try:
+              tg = Telegram()
+              with TemporaryDirectory() as tmp:
+                  if photo.startswith(b'\xff\xd8\xff') and photo.endswith(b'\xff\xd9') and len(photo) <= 9_500_000:
+                      img = Path(tmp)/'stf.jpg'
+                      img.write_bytes(photo)
+                      mid = tg.publish(body+'\n\nFoto de arquivo: Fabio Rodrigues-Pozzebom/Agência Brasil.', media=('photo', img))
+                      print('FOTO=sim')
+                  else:
+                      mid = tg.publish(body)
+                      print('FOTO=nao')
+              print('PUBLICADA_ID='+str(mid))
+          except Stop as e:
+              raise SystemExit(str(e)) from None
+          PY
