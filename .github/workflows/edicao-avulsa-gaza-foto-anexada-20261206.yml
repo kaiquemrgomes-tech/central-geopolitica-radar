@@ -1,0 +1,61 @@
+name: Anexar foto à notícia de Gaza
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/edicao-avulsa-gaza-foto-anexada-20261206.yml']
+permissions:
+  contents: read
+jobs:
+  editar:
+    if: github.run_attempt == 1 && github.run_number == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Anexar foto ao post original
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from urllib.request import Request, urlopen
+          from bot import Telegram, Stop
+          url='https://apnews.com/article/47441d4acef979e171e5b765d8ea0e25'
+          urls=(
+            'https://dims.apnews.com/dims4/default/d29a751/2147483647/strip/true/crop/3000x2000+0+0/resize/1200x800!/quality/90/?url=https%3A%2F%2Fassets.apnews.com%2F0d%2F3f%2F239c63e909fbd3f0a5c36a7ca486%2F5c415b20d9eb4cc9a8e98c512e6a6507',
+            'https://assets.apnews.com/0d/3f/239c63e909fbd3f0a5c36a7ca486/5c415b20d9eb4cc9a8e98c512e6a6507',
+          )
+          text=('🇮🇱⚡🇵🇸 — Israel anunciou neste domingo (6) que matou <b>Nafez Sabih</b>, chefe do braço militar do <b>Hamas</b>, em um ataque na Cidade de Gaza. '
+                'O Hamas disse que outros <b>três comandantes</b> morreram no mesmo ataque. '
+                'Segundo o hospital Al-Shifa, o total foi de <b>seis mortos e oito feridos</b>, informou a <a href="'+url+'">Associated Press</a>. '
+                '(Foto do local: Jehad Alshrafi/AP.)')
+          data=None
+          for photo_url in urls:
+              try:
+                  with urlopen(Request(photo_url,headers={'User-Agent':'Mozilla/5.0','Referer':'https://apnews.com/'}),timeout=15) as stream:
+                      candidate=stream.read(9500001)
+                  if 4096 < len(candidate) <= 9500000 and candidate.startswith(b'\xff\xd8\xff') and candidate.endswith(b'\xff\xd9'):
+                      data=candidate
+                      break
+              except Exception:
+                  pass
+          if data is None:
+              raise SystemExit('O arquivo original não ficou disponível para anexar.')
+          try:
+              tg=Telegram()
+              chat=tg.call('getChat',{'chat_id':'@CentralGeopolitica'})
+              if chat.get('type')!='channel' or str(chat.get('username','')).lower()!='centralgeopolitica':
+                  raise Stop('Canal de destino não confirmado.')
+              with TemporaryDirectory() as tmp:
+                  photo=Path(tmp)/'gaza.jpg'
+                  photo.write_bytes(data)
+                  edited=tg.call('editMessageMedia',{'chat_id':chat['id'],'message_id':132538,'media':{'type':'photo','media':'attach://photo','caption':text,'parse_mode':'HTML'}},('photo',photo))
+              if edited.get('message_id')!=132538 or not edited.get('photo'):
+                  raise Stop('Foto anexada não confirmada.')
+              print('FOTO_ANEXADA_ID=132538')
+          except Stop as e:
+              raise SystemExit(str(e)) from None
+          PY
