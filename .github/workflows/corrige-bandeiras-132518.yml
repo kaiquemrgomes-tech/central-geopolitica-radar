@@ -1,0 +1,39 @@
+name: Corrigir bandeiras no teste editorial
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/corrige-bandeiras-132518.yml]
+permissions:
+  contents: read
+jobs:
+  edit:
+    if: github.run_attempt == 1 && github.run_number == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Editar somente a mensagem original
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          NEWS_HTML: |-
+            🇫🇷🇪🇪🇱🇻🇱🇹🇺🇦⚡🇷🇺 — França, Estônia, Letônia e Lituânia voltaram a pedir neste domingo (6) que a Rússia aceite um <b>cessar-fogo imediato e incondicional</b> na Ucrânia.
+            
+            Em <a href="https://www.diplomatie.gouv.fr/fr/presse-et-ressources/decouvrir-et-informer/actualites/declaration-conjointe-soutien-a-l-ukraine-france-estonie-lettonie-lituanie">declaração conjunta</a>, os quatro países defenderam que a trégua anteceda as negociações de paz e pediram novas medidas para reduzir as receitas energéticas russas.
+            
+            🧪 Publicação de teste.
+        run: |
+          python3 - <<'PY'
+          import os
+          from bot import Telegram
+          result = Telegram().call('editMessageText', {
+              'chat_id': '@CentralGeopolitica',
+              'message_id': 132518,
+              'parse_mode': 'HTML',
+              'text': os.environ['NEWS_HTML'],
+              'link_preview_options': {'is_disabled': True},
+          })
+          assert result.get('message_id') == 132518
+          print('Edição confirmada.')
+          PY
