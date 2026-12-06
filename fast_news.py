@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 from urllib.parse import urlsplit
 from editorial import flag
+from feeds import norm
 
 SCOPES = {'petroleiro', 'oriente-medio', 'russia-ucrania-europa'}
 DAY = 86400
@@ -58,18 +59,21 @@ def reviewed_fast(now, facts, verified_link, path=Path('ataques-revisados.json')
             or not body.strip() or '\n' in body or '\r' in body or re.search(r'https?://|<|>|\bFonte:', body, re.I)):
             continue
         if not confirmed:
+            # Preserve uncertainty in the submitted prose, not in a source label.
+            plain = norm(body.replace('*', ''))
+            if not re.search(r'\b(?:teria(?:m)?|ha relatos de|foi relatad[oa]|foram relatad[oa]s|ainda nao (?:foi|foram) confirmad[oa]s?)\b', plain):
+                continue
             marker = '⚡'
         flags = [flag(c) for c in codes]
         prefix = marker.join(flags[:2])+''.join(flags[2:]) if len(flags)>1 else flags[0]+marker
         prefix += ' — '
         urgent = 'URGENTE: ' if row.get('urgent') is True else ''
         label = labels[0] if confirmed else ''
-        qualifier = '' if confirmed else 'Relato OSINT não confirmado: '
-        if len((prefix+urgent+qualifier+body+(' Segundo '+label+'.' if confirmed else '')).encode('utf-16-le'))//2>550:
+        if len((prefix+urgent+body+(' Segundo '+label+'.' if confirmed else '')).encode('utf-16-le'))//2>550:
             continue
         article = html.escape(body)
         article = re.sub(r'\*\*([^*]+)\*\*', r'<b>\1</b>',article)
-        article = prefix+('<b>'+urgent.rstrip()+'</b> ' if urgent else '')+qualifier+article
+        article = prefix+('<b>'+urgent.rstrip()+'</b> ' if urgent else '')+article
         if confirmed:
             article += ' Segundo <a href="'+html.escape(sources[0],quote=True)+'">'+html.escape(label)+'</a>.'
         valid.append((at, fact, article, duplicates))

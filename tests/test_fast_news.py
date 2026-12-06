@@ -39,11 +39,14 @@ class FastNewsTests(unittest.TestCase):
 
     def test_osint_reviewed_report_stays_unconfirmed_and_has_no_link(self):
         row=dict(self.row,independent=False,osint_reviewed=True,marker='💥',
-                 sources=['https://sh1n.org/tweets/example'])
+                 sources=['https://sh1n.org/tweets/example'],
+                 text='Um petroleiro **teria sido atingido**.')
         result=self.queue(row)
         self.assertEqual(len(result),1)
         self.assertIn('⚡',result[0][1])
-        self.assertIn('Relato OSINT não confirmado:',result[0][1])
+        self.assertIn('teria sido atingido',result[0][1])
+        self.assertNotIn('OSINT',result[0][1])
+        self.assertEqual(self.queue(dict(row,text='Um petroleiro foi atingido.')),[])
         self.assertNotIn('href',result[0][1])
         self.assertEqual(self.queue(dict(row,completed=False)),[])
         self.assertEqual(self.queue(dict(row,osint_reviewed=False)),[])
