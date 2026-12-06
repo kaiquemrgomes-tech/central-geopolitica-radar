@@ -1,6 +1,7 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -11,7 +12,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 from uuid import uuid4
 
-from feeds import QUERIES, archive_ids, fetch, parse_rss, rss_url
+from feeds import QUERIES, NORMAL_QUERIES, archive_ids, fetch, norm, parse_rss, rss_url
 from editorial import Claim, classify, render
 
 CHANNEL='@CentralGeopolitica'
@@ -79,7 +80,7 @@ class Telegram:
             raise Stop('Resposta sem ID confirmado. Confira o canal antes de reenviar.')
         return result['message_id']
 
-def collect():
+def collect(light=False):
     def one(pair):
         k,spec=pair
         try: return k,parse_rss(fetch(rss_url(spec)),k)
@@ -87,7 +88,8 @@ def collect():
             print(f'RSS indisponível: {k}.')
             return k,None
     with ThreadPoolExecutor(max_workers=3) as pool:
-        feeds=dict(pool.map(one,QUERIES.items()))
+        specs=QUERIES if light else {**QUERIES, **NORMAL_QUERIES}
+        feeds=dict(pool.map(one,specs.items()))
     try: archive=archive_ids(fetch('https://sh1n.org/'))
     except Exception:
         archive=None
@@ -116,6 +118,29 @@ def persist(st):
             if r.returncode:
                 raise Stop('Não foi possível gravar o estado no Git. Confira os conflitos e permissões da branch.')
 
+# Uma data de publicação nunca vale como data do fato.
+# Só aceitamos hora explícita, com fuso e vinculada no título a uma ação concluída.
+FACT_TIMESTAMP = re.compile(
+    r'\b(?:ocorreu|aconteceu|foi assinad[oa]|foi aprovad[oa]|was signed|was approved|occurred|took place)'
+    r'\s+(?:em |on )?(\d{4}-\d{2}-\d{2})[ t](\d{2}:\d{2})\s*(utc|brt)\b'
+)
+def event_time(title):
+    m=FACT_TIMESTAMP.search(norm(title))
+    if not m: return None
+    try:
+        date=datetime.fromisoformat(m[1]+'T'+m[2])
+        return int(date.replace(tzinfo=timezone(timedelta(hours=-3) if m[3]=='brt' else timedelta())).timestamp())
+    except ValueError:
+        return None
+
+def editorial_dates():
+    path=Path('eventos-verificados.json')
+    if not path.exists(): return {}
+    data=json.loads(path.read_text())
+    if not isinstance(data,dict):
+        raise Stop('Arquivo de verificação editorial inválido.')
+    return data
+
 def ingest(st,feeds,archive,now,baseline=False):
     seen=st['seen']
     for feed,items in feeds.items():
@@ -132,7 +157,7 @@ def ingest(st,feeds,archive,now,baseline=False):
                 row=st['pool'].setdefault(c.key,dict(first=now,claim=asdict(c),sources={}))
                 prior=row['sources'].get(a.group)
                 if prior is None or a.date>prior['date']:
-                    row['sources'][a.group]=dict(label=a.label,url=a.url,date=a.date)
+                    row['sources'][a.group]=dict(label=a.label,url=a.url,date=a.date,event_at=event_time(a.title))
     if archive is not None:
         count=len(set(archive)-st['archive'].keys())
         if count and not baseline and 'archive' in st['baseline']:
@@ -144,11 +169,11 @@ def ingest(st,feeds,archive,now,baseline=False):
     st['chains']={k:v for k,v in st['chains'].items() if now-v['at']<DAY}
     st['pool']={k:v for k,v in st['pool'].items() if now-v['first']<DAY and k not in st['facts']}
 
-def ready(st,now):
+def ready(st,now,checked=None,urgent_only=False):
     rows=sorted(st['pool'].items(),key=lambda kv:(not kv[1]['claim']['urgent'],kv[1]['first'],kv[0]))
     for key,row in rows:
         c=Claim(**row['claim'])
-        if not c.urgent and now-st['last_normal']<3600: continue
+        if not c.urgent and (urgent_only or now-st['last_normal']<3600): continue
         if key in st['facts']: continue
         sources={group:src for group,src in row['sources'].items() if now-DAY<=src['date']<=now+300}
         officials=set()
@@ -160,6 +185,16 @@ def ready(st,now):
             pairs=[(g,v) for g,v in sources.items() if any(other!=g and abs(v['date']-w['date'])<=6*3600 for other,w in sources.items())]
             if not pairs: continue
             _,src=max(pairs,key=lambda pair:pair[1]['date'])
+        if checked is not None:
+            if c.family=='ataque' and c.kind not in {'impacto','entrada','rota'}:
+                continue
+            times=[v['event_at'] for v in sources.values() if v.get('event_at') is not None]
+            reliable_time = next((t for t in times if times.count(t)>=2),None)
+            record=checked.get(key)
+            if isinstance(record,dict) and isinstance(record.get('event_at'),int) and record.get('source_url','').startswith('https://'):
+                reliable_time=record['event_at']
+            if reliable_time is None or not now-DAY<=reliable_time<=now:
+                continue
         yield key,c,src
 
 def reviewed_media(key):
@@ -186,7 +221,8 @@ def run(mode):
     if st['pending']:
         raise Stop('Há envio pendente. Confira o canal e resolva o estado antes de continuar.')
     now=int(time.time())
-    feeds,archive=collect()
+    light=mode=='watch'
+    feeds,archive=collect(light=True) if light else collect()
     first=not any(k in st['baseline'] for k in QUERIES)
     ingest(st,feeds,archive,now,baseline=(first or mode=='baseline'))
     if first or mode=='baseline':
@@ -201,7 +237,7 @@ def run(mode):
         raise Stop('Nenhum RSS acessível. Nenhuma publicação nesta execução.')
     telegram=None
     count=0
-    for key,c,source in ready(st,now):
+    for key,c,source in ready(st,now,checked=editorial_dates(),urgent_only=light):
         if count>=1: break
         media,landmark=reviewed_media(key)
         body=render(c,source,landmark)
@@ -218,13 +254,14 @@ def run(mode):
         persist(st)
         count+=1
     # Uma notícia normal que não venceu a seleção não fica para a próxima hora.
-    st['pool']={k:v for k,v in st['pool'].items() if v['claim']['urgent']}
+    if not light:
+        st['pool']={k:v for k,v in st['pool'].items() if v['claim']['urgent']}
     persist(st)
     print(f'Publicadas: {count}.')
 
 def main():
     p=argparse.ArgumentParser()
-    p.add_argument('mode',choices=['baseline','scan','test','validate'])
+    p.add_argument('mode',choices=['baseline','scan','watch','test','validate'])
     mode=p.parse_args().mode
     try: run(mode)
     except Stop as e:
