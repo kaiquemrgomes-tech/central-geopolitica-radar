@@ -1,0 +1,43 @@
+name: Complemento sobre a eleição na Gâmbia
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/resposta-gambia-132520.yml]
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: github.run_attempt == 1 && github.run_number == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Enviar complemento como resposta, sem fallback para post solto
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          NEWS_HTML: |-
+            🇬🇲 — Após a votação presidencial na Gâmbia, <b>observadores internacionais pediram calma</b> aos partidos e seus apoiadores. Em <a href="https://thecommonwealth.org/news/joint-statement-ecowas-african-union-commonwealth-observer-missions-and-west-africa-elders">comunicado conjunto</a>, missões da União Africana, da CEDEAO, da Commonwealth e do Fórum de Anciãos da África Ocidental pediram que as partes respeitassem o papel da Comissão Eleitoral.
+        run: |
+          python3 - <<'PY'
+          import html, os, re
+          from bot import Telegram
+          bot = Telegram()
+          chat = bot.call('getChat', {'chat_id': '@CentralGeopolitica'})
+          assert chat.get('username','').casefold() == 'centralgeopolitica' and chat.get('type') == 'channel'
+          text = os.environ['NEWS_HTML']
+          assert len(html.unescape(re.sub(r'<[^>]+>', '', text)).encode('utf-16-le')) // 2 <= 600
+          response = bot.call('sendMessage', {
+              'chat_id': chat['id'],
+              'text': text,
+              'parse_mode': 'HTML',
+              'reply_parameters': {'message_id': 132520, 'allow_sending_without_reply': False},
+              'link_preview_options': {'is_disabled': True},
+          })
+          mid = response.get('message_id')
+          assert isinstance(mid, int)
+          print(f'Publicação confirmada; message_id={mid}.')
+          relation = response.get('reply_to_message') or response.get('external_reply') or {}
+          print('Vínculo confirmado na resposta: ' + str(relation.get('message_id') == 132520))
+          PY
