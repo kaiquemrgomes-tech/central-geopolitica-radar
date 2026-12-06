@@ -1,0 +1,52 @@
+name: Notícia avulsa SOUTHCOM
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/noticia-avulsa-southcom-20261206.yml']
+permissions:
+  contents: read
+jobs:
+  enviar:
+    if: github.run_attempt == 1 && github.run_number == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Baixar vídeo oficial e publicar no canal
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from urllib.request import Request, urlopen
+          from bot import Telegram, Stop
+
+          url = 'https://d34w7g4gy10iej.cloudfront.net/video/2611/DOD_112181467/DOD_112181467.mp4'
+          text = ('🇺🇸 — <b>SOUTHCOM divulga vídeo de ataque a lancha no Caribe</b>\n\n'
+                  'O Comando Sul dos EUA informou que <b>seis pessoas morreram</b> no ataque de 30 de novembro. '
+                  'O comando afirmou que a lancha estava envolvida no narcotráfico, '
+                  'mas não divulgou a identidade dos ocupantes. O vídeo não comprova a acusação.\n\n'
+                  'Vídeo: <a href="https://www.dvidshub.net/video/1031361/lethal-kinetic-strike-november-30-2026">SOUTHCOM/DVIDS</a>. '
+                  'O uso das imagens não implica endosso do Departamento de Defesa dos EUA.')
+          try:
+              with urlopen(Request(url, headers={'User-Agent':'Mozilla/5.0','Referer':'https://www.dvidshub.net/'}), timeout=20) as stream:
+                  data = stream.read(49_000_001)
+              if len(data) <= 1024 or len(data)>49_000_000 or data[4:8] != b'ftyp':
+                  raise ValueError()
+          except Exception:
+              raise SystemExit('Não foi possível validar o MP4 oficial. Nenhuma publicação foi tentada.') from None
+          with TemporaryDirectory() as tmp:
+              video = Path(tmp)/'southcom.mp4'
+              video.write_bytes(data)
+              try:
+                  result=Telegram().call('sendVideo', {'chat_id':'@CentralGeopolitica','caption':text,'parse_mode':'HTML','supports_streaming':True,'has_spoiler':True}, ('video',video))
+              except Stop as e:
+                  raise SystemExit(str(e)) from None
+              mid=result.get('message_id')
+              if not isinstance(mid,int) or not isinstance(result.get('video'),dict):
+                  raise SystemExit('Sem confirmação do vídeo. Verifique antes de reenviar.')
+              print('VIDEO_PUBLICADO_ID='+str(mid))
+          PY
