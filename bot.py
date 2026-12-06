@@ -211,7 +211,18 @@ def ingest(st,feeds,archive,now,baseline=False):
     st['pool']={k:v for k,v in st['pool'].items() if now-v['first']<DAY and k not in st['facts']}
 
 def ready(st,now,checked=None,urgent_only=False,*,require_event_time=True,policy_v2=False):
-    rows=sorted(st['pool'].items(),key=lambda kv:(not kv[1]['claim']['urgent'],kv[1]['first'],kv[0]))
+    def order(kv):
+        key,row=kv
+        if not policy_v2:
+            return (not row['claim']['urgent'],row['first'],key)
+        claim=Claim(**row['claim'])
+        record=(checked or {}).get(key)
+        date=record.get('event_at') if isinstance(record,dict) else None
+        if not isinstance(date,int):
+            date=max((s.get('event_at') or 0 for s in row['sources'].values()),default=0)
+        latest=max((s['date'] for s in row['sources'].values()),default=0)
+        return (not is_us_attack(claim),-date,-latest,key)
+    rows=sorted(st['pool'].items(),key=order)
     for key,row in rows:
         c=Claim(**row['claim'])
         exempt = is_us_attack(c) if policy_v2 else c.urgent
