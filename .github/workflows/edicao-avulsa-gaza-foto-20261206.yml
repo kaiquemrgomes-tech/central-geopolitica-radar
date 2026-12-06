@@ -1,0 +1,38 @@
+name: Foto na notícia de Gaza
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/edicao-avulsa-gaza-foto-20261206.yml']
+permissions:
+  contents: read
+jobs:
+  editar:
+    if: github.run_attempt == 1 && github.run_number == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Ativar prévia da foto no post existente
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          from bot import Telegram, Stop
+          url='https://apnews.com/article/47441d4acef979e171e5b765d8ea0e25'
+          text=('🇮🇱⚡🇵🇸 — Israel anunciou neste domingo (6) que matou <b>Nafez Sabih</b>, chefe do braço militar do <b>Hamas</b>, em um ataque na Cidade de Gaza. '
+                'O Hamas disse que outros <b>três comandantes</b> morreram no mesmo ataque. '
+                'Segundo o hospital Al-Shifa, o total foi de <b>seis mortos e oito feridos</b>, informou a <a href="'+url+'">Associated Press</a>.')
+          try:
+              tg=Telegram()
+              chat=tg.call('getChat',{'chat_id':'@CentralGeopolitica'})
+              if chat.get('type')!='channel' or str(chat.get('username','')).lower()!='centralgeopolitica':
+                  raise Stop('Canal de destino não confirmado.')
+              edited=tg.call('editMessageText',{'chat_id':chat['id'],'message_id':132538,'text':text,'parse_mode':'HTML','link_preview_options':{'url':url,'prefer_large_media':True,'show_above_text':True}})
+              if edited.get('message_id')!=132538:
+                  raise Stop('Edição não confirmada.')
+              print('GAZA_EDITADA_ID=132538')
+          except Stop as e:
+              raise SystemExit(str(e)) from None
+          PY
