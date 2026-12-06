@@ -9,6 +9,7 @@ on:
         default: checks
   schedule:
     - cron: '2,17,32,47 * * * *'
+    - cron: '7,12,22,27,37,42,52,57 * * * *'
   push:
     branches: [main]
     paths: ['bot.py', 'editorial.py', 'feeds.py', 'tests/**', '.github/workflows/radar.yml']
@@ -65,4 +66,10 @@ jobs:
         env:
           SAVE_TO_GIT: 'true'
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-        run: python3 bot.py scan
+          CRON_EXPRESSION: ${{ github.event.schedule }}
+        run: |
+          if [ "$CRON_EXPRESSION" = '2,17,32,47 * * * *' ]; then
+            python3 bot.py scan
+          else
+            python3 bot.py watch
+          fi
