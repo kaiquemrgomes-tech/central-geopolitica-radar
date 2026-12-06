@@ -179,3 +179,32 @@ def archive_ids(raw):
     p=Archive()
     p.feed(raw.decode('utf-8',errors='replace'))
     return p.ids
+
+# Canal público usado só em revisão retrospectiva. Não extrair vídeo, texto
+# ou dados de localização para o estado, os logs ou o canal de destino.
+EXILENOVA_PUBLIC = 'https://t.me/s/exilenova_plus'
+EXILE_POST = re.compile(r'<div\b[^>]*\bdata-post=["\x27]exilenova_plus/\d+["\x27]', re.I)
+EXILE_DATE = re.compile(r'<time\b[^>]*\bdatetime=["\x27]([^"\x27]+)["\x27]', re.I)
+EXILE_BODY = re.compile(r'<div\b[^>]*\bclass=["\x27][^"\x27]*\bjs-message_text\b[^"\x27]*["\x27][^>]*>(.*?)</div>', re.I | re.S)
+EXILE_AFTER = re.compile(r'наслідк|пошкодж|зруйнован|після (?:атаки|удару)|aftermath|damage(?:d)? after|danos ap[oó]s', re.I)
+EXILE_LIVE = re.compile(r'прямо зараз|у реальному часі|атака триває|em andamento|em tempo real|ongoing|live tracking', re.I)
+
+def exilenova_retrospective_count(raw, now):
+    from datetime import datetime
+    from html import unescape
+    total = 0
+    for block in EXILE_POST.split(raw.decode('utf-8', errors='replace'))[1:]:
+        date = EXILE_DATE.search(block)
+        body = EXILE_BODY.search(block)
+        if not date or not body:
+            continue
+        try:
+            ts = datetime.fromisoformat(date[1])
+            if ts.tzinfo is None or not 3*3600 <= now-ts.timestamp() <= 24*3600:
+                continue
+        except (ValueError, OverflowError):
+            continue
+        caption = unescape(re.sub(r'<[^>]+>', ' ', body[1]))
+        if EXILE_AFTER.search(caption) and not EXILE_LIVE.search(caption):
+            total += 1
+    return total

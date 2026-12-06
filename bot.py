@@ -14,7 +14,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 from uuid import uuid4
 
-from feeds import QUERIES, NORMAL_QUERIES, US_ATTACK_QUERIES, BRAZIL_QUERIES, PUBLISHERS, archive_ids, fetch, norm, parse_rss, rss_url
+from feeds import QUERIES, NORMAL_QUERIES, US_ATTACK_QUERIES, BRAZIL_QUERIES, PUBLISHERS, archive_ids, fetch, norm, parse_rss, rss_url, EXILENOVA_PUBLIC, exilenova_retrospective_count
 from editorial import Claim, classify, render
 from fast_news import reviewed_fast
 
@@ -104,6 +104,11 @@ def collect(light=False):
     except Exception:
         archive=None
         print('Arquivo retrospectivo indisponível.')
+    try:
+        candidates=exilenova_retrospective_count(fetch(EXILENOVA_PUBLIC),time.time())
+        print(f'Exilenova+: {candidates} notas retrospectivas potenciais, sem republicação automática.')
+    except Exception:
+        print('Exilenova+ indisponível para consulta retrospectiva.')
     return feeds,archive
 
 def empty():
