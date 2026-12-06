@@ -43,7 +43,7 @@ jobs:
           TELEGRAM_TEST_CHAT: ${{ vars.TELEGRAM_TEST_CHAT }}
         run: python3 bot.py "$MODE"
   radar:
-    if: (github.event_name == 'schedule' && vars.RADAR_ENABLED == 'true') || (github.ref_name == github.event.repository.default_branch && github.event_name == 'workflow_dispatch' && inputs.mode == 'baseline')
+    if: (github.event_name == 'schedule' && vars.RADAR_ENABLED != 'false') || (github.ref_name == github.event.repository.default_branch && github.event_name == 'workflow_dispatch' && inputs.mode == 'baseline')
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
