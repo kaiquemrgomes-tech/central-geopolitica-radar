@@ -11,7 +11,7 @@ from editorial import classify,render
 from feeds import Article,archive_ids,parse_rss,rss_url,QUERIES
 NOW=2_000_000
 URL='https://news.google.com/rss/articles/example'
-IMPACT='Após ataque do Irã contra Israel, explosão atingiu um edifício'
+IMPACT='Após ataque do Irã contra Israel, explosão atingiu infraestrutura crítica e causou danos significativos'
 RESCUE='Após ataque do Irã contra Israel, civis foram resgatados'
 NORMAL='Irã e Israel assinam um acordo de cessar-fogo'
 def a(uid,title=IMPACT,group='ap',date=NOW,feed='pt'):
@@ -71,7 +71,7 @@ class Tests(unittest.TestCase):
         bot.ingest(st,{'pt':[a('i'),a('j',RESCUE,'reuters')]},None,NOW)
         self.assertEqual(list(bot.ready(st,NOW)),[])
     def test_full_scan_dedup_and_reply(self):
-        with TemporaryDirectory() as d, patch.object(bot,'STATE',Path(d)/'state.json'), patch.object(bot,'Telegram') as tg, patch.object(bot,'reviewed_media',return_value=(None,False)):
+        with TemporaryDirectory() as d, patch.object(bot,'STATE',Path(d)/'state.json'), patch.object(bot,'Telegram') as tg, patch.object(bot,'reviewed_media',return_value=(None,False)), patch.object(bot,'editorial_dates',return_value={'ataque:IR:IL:impacto':{'event_at':NOW,'source_url':URL}}):
             bot.persist(state())
             tg.return_value.publish.side_effect=[10,11]
             with patch.object(bot,'collect',return_value=({'pt':pair()},None)), patch.object(bot.time,'time',return_value=NOW):
@@ -79,17 +79,29 @@ class Tests(unittest.TestCase):
                 bot.run('scan')
             with patch.object(bot,'collect',return_value=({'pt':pair(RESCUE,'r',NOW+10)},None)), patch.object(bot.time,'time',return_value=NOW+10):
                 bot.run('scan')
-            self.assertEqual(tg.return_value.publish.call_count,2)
-            self.assertEqual(tg.return_value.publish.call_args.args[1],10)
-            self.assertEqual(bot.read_state()['chains']['ataque:IR:IL']['message_id'],11)
+            self.assertEqual(tg.return_value.publish.call_count,1)
+            self.assertEqual(bot.read_state()['chains']['ataque:IR:IL']['message_id'],10)
     def test_ambiguous_delivery_halts(self):
-        with TemporaryDirectory() as d, patch.object(bot,'STATE',Path(d)/'state.json'), patch.object(bot,'Telegram') as tg, patch.object(bot,'reviewed_media',return_value=(None,False)), patch.object(bot,'collect',return_value=({'pt':pair()},None)),patch.object(bot.time,'time',return_value=NOW):
+        with TemporaryDirectory() as d, patch.object(bot,'STATE',Path(d)/'state.json'), patch.object(bot,'Telegram') as tg, patch.object(bot,'reviewed_media',return_value=(None,False)), patch.object(bot,'editorial_dates',return_value={'ataque:IR:IL:impacto':{'event_at':NOW,'source_url':URL}}), patch.object(bot,'collect',return_value=({'pt':pair()},None)),patch.object(bot.time,'time',return_value=NOW):
             bot.persist(state())
             tg.return_value.publish.side_effect=bot.Stop('timeout')
             with self.assertRaises(bot.Stop): bot.run('scan')
             self.assertIsNotNone(bot.read_state()['pending'])
             with self.assertRaisesRegex(bot.Stop,'pendente'): bot.run('scan')
             self.assertEqual(tg.return_value.publish.call_count,1)
+    def test_news_requires_event_date_and_urgent_mode(self):
+        st=state()
+        bot.ingest(st,{'pt':pair()},None,NOW)
+        self.assertEqual(list(bot.ready(st,NOW,checked={})),[])
+        self.assertEqual(list(bot.ready(st,NOW,checked={'ataque:IR:IL:impacto':{'event_at':NOW-90000,'source_url':URL}})),[])
+        self.assertEqual(len(list(bot.ready(st,NOW,checked={'ataque:IR:IL:impacto':{'event_at':NOW-60,'source_url':URL}},urgent_only=True))),1)
+        st=state()
+        bot.ingest(st,{'pt':pair(NORMAL)},None,NOW)
+        c=classify(a('n',NORMAL))
+        self.assertEqual(list(bot.ready(st,NOW,checked={c.key:{'event_at':NOW-60,'source_url':URL}},urgent_only=True)),[])
+        self.assertIsNone(bot.event_time('Publicado em 2026-12-06 13:00 UTC'))
+        self.assertEqual(bot.event_time('Aconteceu em 2026-12-06 13:00 UTC'),bot.event_time('Aconteceu em 2026-12-06 10:00 BRT'))
+
     def test_telegram_requests(self):
         api=bot.Telegram.__new__(bot.Telegram)
         api.base='https://example.invalid/'
