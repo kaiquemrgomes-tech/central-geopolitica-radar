@@ -1,6 +1,6 @@
 # Radar Central Geopolítica
 
-Bot editorial para o canal `@CentralGeopolitica`, em Python 3 sem dependências externas. O fluxo normal está preparado para checar a cada 15 minutos. Mantenha `RADAR_ENABLED` ausente ou `false` enquanto a revisão editorial estiver em andamento. O detector de um minuto não faz parte desta versão.
+Bot editorial para o canal `@CentralGeopolitica`, em Python 3 sem dependências externas. O fluxo normal está preparado para checar a cada 15 minutos. Mantenha `RADAR_ENABLED` ausente ou `false` enquanto a revisão editorial estiver em andamento. O detector leve intercalado checa extraordinários a cada cinco minutos, sujeito ao agendamento do GitHub. Não há IA nem serviço externo.
 
 ## Estrutura
 
@@ -31,11 +31,11 @@ Se o GitHub bloquear a gravação do estado, verifique em **Settings → Actions
 
 ## O que entra no canal
 
-- Três consultas de RSS: Brasil institucional, internacional em português e internacional em inglês. As consultas buscam termos amplos, mas o filtro é mais restrito. A data do RSS limita a 24 horas e indica **publicação do artigo**, não hora exata do fato.
+- O detector consulta três RSS em português e inglês. A varredura de 15 minutos adiciona duas buscas globais de diplomacia, defesa, comércio e minerais. A lista de veículos reconhecidos é maior, mas o Google News decide o que indexar. A data do RSS nunca vale como data do fato.
 - Notícias brasileiras graves têm prioridade. Um comunicado do órgão competente ou dois grupos de mídia aceitos podem liberar uma notícia. Para fatos internacionais, o código exige duas fontes de grupos distintos com a mesma classificação em uma janela comum. Uma republicação de agência pode não ser identificada como tal pelo RSS; é uma proteção aproximada, não checagem jornalística perfeita.
 - Até uma publicação por varredura e uma notícia normal por janela móvel de 60 minutos. Notícias normais não selecionadas não ficam na fila. Extraordinários elegíveis não entram nessa cota e saem na próxima execução disponível. Não há publicação vazia. Durante um conflito, o programa só publica fatos retrospectivos, já noticiados publicamente, e consequências confirmadas, como resgate ou reabertura. **Não transmite alertas operacionais em tempo real, posições, rotas, alvos, interceptações ou lançamentos em curso.** A visita a `sh1n.org` só contabiliza novos itens explicitamente retrospectivos; não republica relatos nem transforma uma fonte anônima em confirmação. Se a página mudar, essa contagem pode deixar de funcionar.
 - Posts em PT-BR por modelos, até 600 caracteres visíveis, com bandeiras, marcação HTML e um único link de notícia. Para ataques, as bandeiras exigem atribuição explícita de país atacante e afetado; casos ambíguos e bases de terceiros ficam fora da publicação automática. Sem IA, o modelo não traduz matérias completas nem infere autoria, horário, número de vítimas ou danos.
-- Identificadores de artigos e tipos de fato evitam repetições. O encadeamento usa os países na ordem atacante/afetado e a última mensagem da sequência: tipos de atualização distintos podem sair como respostas. A sequência expira após 24 h sem atualização. Incidentes distintos entre o mesmo par podem ser agrupados; para evitar postar dados incertos, o código não tenta separá-los com localizações precisas. Repetições do mesmo tipo de fato na mesma cadeia são suprimidas; nem toda atualização vira notícia.
+- Identificadores de artigos e tipos de fato evitam repetições. O encadeamento usa os países na ordem atacante/afetado e a última mensagem da sequência: tipos de atualização distintos podem sair como respostas. A sequência expira após 24 h sem atualização. Incidentes distintos entre o mesmo par podem ser agrupados; para evitar postar dados incertos, o código não tenta separá-los com localizações precisas. Repetições do mesmo tipo de fato na mesma cadeia são suprimidas; resgates, evacuações e balanços isolados não saem automaticamente.
 - Foto e vídeo não são adivinhados nem baixados de links externos. O padrão é texto. Para liberar mídia manualmente, coloque um JPG ou MP4 revisado em `media/` e anote em `media/reviewed.json` a chave editorial estável da alegação, o arquivo, o tipo e a relação. Exemplo para uso estritamente editorial, não um item real:
 
 ```json
@@ -50,6 +50,10 @@ Se o GitHub bloquear a gravação do estado, verifique em **Settings → Actions
 ```
 
 Use `event` somente quando conferir autoria, data, contexto e direito de reutilização do registro do próprio fato. `landmark` adiciona uma legenda de referência. Remova a entrada após uso e não reutilize uma chave de uma notícia anterior. Em repositório público, a mídia enviada ao repositório também é pública.
+
+## Verificação da data do fato
+
+O radar se cala se só souber a data de publicação. Para liberar uma notícia, dois grupos devem corroborar a mesma hora explícita do fato no formato reconhecido pelo parser (por exemplo, “ocorreu em AAAA-MM-DD HH:MM UTC”), ou o editor registra a hora confirmada, em epoch UTC, e um link público auditável em `eventos-verificados.json` sob a chave do fato. Exemplo de estrutura: `{"diplomacia:IL:IR:cessar-fogo":{"event_at":0,"source_url":"https://example.invalid/registro"}}`. O valor zero é só ilustrativo e é rejeitado por estar fora das 24h. O registro editorial não substitui o filtro de fontes. Sem verificação, não há publicação. Isso é deliberadamente conservador: o filtro sem IA não reconhece todas as formas de descrever eventos e não substitui a revisão de matérias.
 
 ## Estado, segurança e falhas
 
