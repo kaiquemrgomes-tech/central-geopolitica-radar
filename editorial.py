@@ -77,9 +77,36 @@ def classify_brazil(s):
     return None
 
 
+def national_vote(title):
+    """Material plenary decisions, not first-stage committee or pending proposals."""
+    s=norm(title)
+    if has(DOUBT,s) or has(r'\b(comissao|relator|deve|devera|pretende|votara|agenda|pauta|previsao)\b',s):
+        return None
+    congress=re.match(r'^(?:o )?congresso(?: nacional)? aprov(?:a|ou)\b',s)
+    chamber=re.match(r'^(?:a )?camara(?: dos deputados)? aprov(?:a|ou)\b',s)
+    if congress:
+        match=re.search(r'\b(?:orcamento(?: geral)?(?: da uniao)?|lei orcamentaria anual) (?:de |para )?(20\d{2})\b',s)
+        if match:
+            year=match.group(1)
+            return Claim('br',f'orcamento-{year}',('BR',),f'O Congresso Nacional aprovou o Orçamento da União de {year}.')
+    if chamber:
+        category = next((label for pattern,label in (
+            (r'\b(?:reforma tributaria|tributacao de altas rendas)\b', 'tributação'),
+            (r'\b(?:regra|arcabouco|meta) fiscal\b', 'regras fiscais'),
+        ) if has(pattern,s)), None)
+        match=re.search(r'\b(?:plp|pl|projeto de lei(?: complementar)?)(?: n[ºo.]*)?\s*(\d{1,6})\s*/\s*(20\d{2})\b',s)
+        if category and match:
+            ident=match.group(1)+'/'+match.group(2)
+            kind='plp' if has(r'\b(?:plp|projeto de lei complementar)\b',s) else 'pl'
+            pretty='projeto de lei complementar' if kind=='plp' else 'projeto de lei'
+            return Claim('br',f'{kind}-{ident}',('BR',),f'A Câmara dos Deputados aprovou o {pretty} {ident}, sobre {category}.')
+    return None
+
 def classify(a):
     s=norm(a.title)
     if not a.group or not a.url or has(DOUBT,s): return None
+    if c := national_vote(s):
+        return c
     if c := classify_brazil(s):
         return c
     if a.feed.startswith(('br_economia_', 'br_defesa_')):
@@ -129,7 +156,7 @@ def classify(a):
             return Claim('diplomacia','sancoes',codes,'Foram anunciadas sanções envolvendo os dois países.',False,'⚡')
     if len(codes)==2 and not has(r'\b(ataques?|attack\w*|bombardeio|strikes?)\b',s):
         codes=tuple(sorted(codes))
-        signed=has(r'\b(assina|assinam|assinou|firmam|firmou|signed|approve[ds]|aprovam|aprovou)\b',s)
+        signed=has(r'\b(assina|assinam|assinou|assinaram|firmam|firmou|firmaram|signed|approve[ds]|aprovam|aprovou|aprovaram)\b',s)
         if signed and has(r'\b(acordo militar|defence pact|defense pact|military agreement)\b',s):
             return Claim('diplomacia','acordo-defesa',codes,'Foi anunciado um acordo de defesa entre os dois países.')
         if signed and has(r'\b(acordo comercial|trade agreement|trade deal)\b',s):
@@ -150,7 +177,7 @@ def render(c,source,landmark=False):
     elif c.family=='ataque':
         out+=f'Após ataque de <b>{names[0]}</b> contra <b>{names[1]}</b>: '+html.escape(c.sentence)
     elif c.family=='br':
-        out+=html.escape(c.sentence).replace('STF','<b>STF</b>').replace('presidente da República','<b>presidente da República</b>').replace('Legislativo brasileiro','<b>Legislativo brasileiro</b>')
+        out+=html.escape(c.sentence).replace('STF','<b>STF</b>').replace('presidente da República','<b>presidente da República</b>').replace('Legislativo brasileiro','<b>Legislativo brasileiro</b>').replace('Congresso Nacional','<b>Congresso Nacional</b>').replace('Câmara dos Deputados','<b>Câmara dos Deputados</b>')
     elif c.family=='br-economia':
         out+=re.sub(r'(Banco Central|\d+(?:,\d+)?%)',r'<b>\1</b>',html.escape(c.sentence))
     else:

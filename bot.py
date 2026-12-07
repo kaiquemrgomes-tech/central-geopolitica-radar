@@ -1,6 +1,6 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from html import unescape
 from urllib.parse import urlsplit
 from datetime import datetime, timedelta, timezone
@@ -16,6 +16,7 @@ from uuid import uuid4
 
 from feeds import QUERIES, NORMAL_QUERIES, US_ATTACK_QUERIES, BRAZIL_QUERIES, PUBLISHERS, archive_ids, fetch, norm, parse_rss, rss_url, EXILENOVA_PUBLIC, exilenova_retrospective_count
 from editorial import Claim, classify, render
+from native_sources import collect_native, native_url
 from fast_news import reviewed_fast
 
 CHANNEL='@CentralGeopolitica'
@@ -96,6 +97,7 @@ def collect(light=False):
     with ThreadPoolExecutor(max_workers=3) as pool:
         specs={**QUERIES, **NORMAL_QUERIES, **US_ATTACK_QUERIES, **BRAZIL_QUERIES}
         feeds=dict(pool.map(one,specs.items()))
+    feeds.update(collect_native(int(time.time())))
     for area in ('politica','economia','defesa'):
         available=[items for key,items in feeds.items() if key.startswith('br_'+area+'_') and items is not None]
         print(f'Brasil/{area}: {sum(len(items) for items in available)} resultados de busca em {len(available)} consultas; sujeitos a revisão.')
@@ -155,14 +157,37 @@ def title_event_time(title,published):
     # Date the event, not the publication. Accept explicit relative days only
     # if they qualify an action and the outlet's own calendar date agrees.
     s=norm(title)
-    action=r'\b(?:ocorreu|aconteceu|assinou|assinaram|assinam|firmaram|firmam|reduz|reduziu|corta|cortou|eleva|elevou|aumenta|aumentou|aprovou|aprovaram|condenou|absolveu|formou|forma|atingiu|atacou|atacaram|matou|fechou)\b'
-    d=re.search(r'\b(?:neste|nesta|nesse|nessa) (segunda(?:-feira)?|terca(?:-feira)?|quarta(?:-feira)?|quinta(?:-feira)?|sexta(?:-feira)?|sabado|domingo)\s*\((\d{1,2})\)',s)
+    action=r'\b(?:ocorreu|aconteceu|assinou|assinaram|assinam|firmaram|firmam|impuseram|impos|impoe|aplica|aplicou|aprova|signed|approved|imposed|reduz|reduziu|corta|cortou|eleva|elevou|aumenta|aumentou|aprovou|aprovaram|condenou|absolveu|formou|forma|atingiu|atacou|atacaram|matou|fechou)\b'
+    d=re.search(r'\b(?:(?:neste|nesta|nesse|nessa|na|no) )?(segunda(?:-feira)?|terca(?:-feira)?|quarta(?:-feira)?|quinta(?:-feira)?|sexta(?:-feira)?|sabado|domingo)\s*\((\d{1,2})\)',s)
     if not d or not re.search(action,s) or not published: return None
     local=datetime.fromtimestamp(published,timezone(timedelta(hours=-3)))
     weekday=['segunda','terca','quarta','quinta','sexta','sabado','domingo'].index(d[1].split('-')[0])
     if local.weekday()!=weekday or local.day!=int(d[2]): return None
     # Use the start of the day: reject when the whole possible interval is not recent.
     return int(local.replace(hour=0,minute=0,second=0,microsecond=0).timestamp())
+
+def article_evidence(a, claim):
+    when = title_event_time(a.title,a.date)
+    direct = native_url(a.feed, a.url)
+    if not direct or claim.family == 'ataque':
+        return when, False, False
+    if a.feed == 'native_bcb' and a.group == 'bcb' and claim.family == 'br-economia':
+        return a.stated_event, True, True
+    confirmed = None
+    for sentence in re.split(r'(?<=[.!?])\s+|\n', a.lead)[:8]:
+        # Date must be attached to the matching fact in a single sentence,
+        # not to a nearby press conference, article timestamp or older context.
+        lead_claim = classify(replace(a,title=sentence.strip()))
+        if not lead_claim or lead_claim.key != claim.key:
+            continue
+        dt = title_event_time(sentence,a.date)
+        if dt is not None:
+            confirmed = dt
+            break
+    # The Chamber is authoritative for its own plenary votes; an explicit
+    # matching date still has to come from the original article's lead.
+    official = a.feed == 'native_camara' and a.group == 'camara' and claim.family == 'br' and confirmed is not None
+    return confirmed if confirmed is not None else when, True, official
 
 def editorial_dates():
     path=Path('eventos-verificados.json')
@@ -182,7 +207,7 @@ def material_brazil(c):
     )
 
 def bypass_interval(c):
-    return is_us_attack(c) or (c.family=='br' and c.urgent) or material_brazil(c)
+    return is_us_attack(c) or (c.family=='br' and (c.urgent or c.kind.startswith(('orcamento-','pl-','plp-')))) or material_brazil(c)
 
 def verified_link(url):
     try:
@@ -226,9 +251,11 @@ def ingest(st,feeds,archive,now,baseline=False):
                         row.update(claim=asdict(c),sources={})
                 elif material_brazil(Claim(**row['claim'])):
                     continue
+                when,direct,primary = article_evidence(a,c)
                 prior=row['sources'].get(a.group)
-                if prior is None or a.date>prior['date']:
-                    row['sources'][a.group]=dict(label=a.label,url=a.url,date=a.date,event_at=title_event_time(a.title,a.date),title=a.title)
+                priority = (primary, direct, when is not None, a.date)
+                if prior is None or priority > (prior.get('primary',False), prior.get('direct',False), prior.get('event_at') is not None, prior['date']):
+                    row['sources'][a.group]=dict(label=a.label,url=a.url,date=a.date,event_at=when,title=a.title,direct=direct,primary=primary)
     if archive is not None:
         count=len(set(archive)-st['archive'].keys())
         if count and not baseline and 'archive' in st['baseline']:
@@ -264,7 +291,10 @@ def ready(st,now,checked=None,urgent_only=False,*,require_event_time=True,policy
             officials=({'stf'} if c.kind in {'condenacao','absolvicao','dosimetria-maioria'} else {'camara','senado'}) & sources.keys()
         domestic = material_brazil(c)
         domestic_time = None
-        if officials:
+        primary=[s for s in sources.values() if s.get('primary') and isinstance(s.get('event_at'),int)]
+        if primary:
+            src=max(primary,key=lambda s:s['date'])
+        elif officials:
             src=sources[sorted(officials)[0]]
         elif domestic:
             # A separate group, a non-verbatim headline and the same explicit
@@ -280,19 +310,33 @@ def ready(st,now,checked=None,urgent_only=False,*,require_event_time=True,policy
             _,src=max(pairs,key=lambda pair:pair[1]['date'])
             domestic_time=src['event_at']
         else:
-            pairs=[(g,v) for g,v in sources.items() if any(other!=g and abs(v['date']-w['date'])<=6*3600 for other,w in sources.items())]
+            pairs=[(g,v) for g,v in sources.items() if any(
+                other!=g and abs(v['date']-w['date'])<=6*3600
+                and (c.family=='ataque' or not (v.get('direct') or w.get('direct')) or norm(v.get('title',''))!=norm(w.get('title','')))
+                for other,w in sources.items()
+            )]
             if not pairs: continue
-            _,src=max(pairs,key=lambda pair:pair[1]['date'])
+            _,src=max(pairs,key=lambda pair:(bool(pair[1].get('direct') and pair[1].get('event_at') is not None),pair[1]['date']))
         if policy_v2 and impact_points(c,sources)<3: continue
         if checked is not None:
             if c.family=='ataque' and c.kind not in {'impacto','entrada','rota'}:
                 continue
             times=[v['event_at'] for v in sources.values() if v.get('event_at') is not None]
             reliable_time = domestic_time if domestic else next((t for t in sorted(set(times),reverse=True) if times.count(t)>=2),None)
+            if primary:
+                reliable_time=src['event_at']
+            elif c.family!='ataque' and not officials and not domestic:
+                # Choose only dates on a matching pair of eligible origins,
+                # never two copies of the same headline from different sites.
+                reliable_time=next((v['event_at'] for g,v in pairs if v.get('event_at') is not None and any(
+                    other!=g and w.get('event_at')==v['event_at'] and abs(v['date']-w['date'])<=6*3600
+                    and norm(v.get('title',''))!=norm(w.get('title',''))
+                    for other,w in sources.items()
+                )),None)
             if reliable_time is None and officials:
                 reliable_time=src.get('event_at')
             record=checked.get(key)
-            if not domestic and isinstance(record,dict) and isinstance(record.get('event_at'),int) and record.get('source_url','').startswith('https://'):
+            if not primary and not domestic and isinstance(record,dict) and isinstance(record.get('event_at'),int) and record.get('source_url','').startswith('https://'):
                 reliable_time=record['event_at']
             if reliable_time is None:
                 if require_event_time: continue
@@ -304,7 +348,7 @@ def ready(st,now,checked=None,urgent_only=False,*,require_event_time=True,policy
                 label=verified_link(reference)
                 if label:
                     src.update(url=reference,label=label)
-                else:
+                elif not src.get('direct'):
                     src['url']=''
         yield key,c,src
 
@@ -369,7 +413,9 @@ def run(mode):
         raise Stop('Nenhum RSS acessível. Nenhuma publicação nesta execução.')
     telegram=None
     count=0
-    for key,c,source in ready(st,now,checked=editorial_dates(),urgent_only=light,policy_v2=True):
+    eligible = ready(st,now,checked=editorial_dates(),urgent_only=light,policy_v2=True)
+    print(f'Em avaliação: {len(st["pool"])} fatos classificados; não equivalem a notícias verificadas.')
+    for key,c,source in eligible:
         if count>=1: break
         media,landmark=reviewed_media(key)
         body=render(c,source,landmark)

@@ -124,6 +124,8 @@ class Article:
     label: str
     url: str
     date: int
+    lead: str = ''
+    stated_event: int | None = None
 
 def parse_rss(raw,feed):
     if b'<!DOCTYPE' in raw.upper():
