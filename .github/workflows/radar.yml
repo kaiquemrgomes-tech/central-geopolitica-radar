@@ -7,12 +7,9 @@ on:
         type: choice
         options: [checks, validate, test, baseline]
         default: checks
-  schedule:
-    - cron: '0,30 * * * *'
-    - cron: '5,10,15,20,25,35,40,45,50,55 * * * *'
   push:
     branches: [main]
-    paths: ['bot.py', 'editorial.py', 'feeds.py', 'fast_news.py', 'native_sources.py', 'ataques-revisados.json', 'tests/**', '.github/workflows/radar.yml']
+    paths: ['bot.py', 'editorial.py', 'feeds.py', 'fast_news.py', 'native_sources.py', 'relay_chat.py', 'ataques-revisados.json', 'tests/**', '.github/workflows/radar.yml']
 permissions:
   contents: read
 concurrency:
@@ -43,7 +40,7 @@ jobs:
           TELEGRAM_TEST_CHAT: ${{ vars.TELEGRAM_TEST_CHAT }}
         run: python3 bot.py "$MODE"
   radar:
-    if: (github.event_name == 'schedule' && vars.RADAR_ENABLED != 'false') || (github.ref_name == github.event.repository.default_branch && github.event_name == 'workflow_dispatch' && inputs.mode == 'baseline')
+    if: (github.ref_name == github.event.repository.default_branch && github.event_name == 'workflow_dispatch' && inputs.mode == 'baseline')
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
@@ -61,15 +58,3 @@ jobs:
         env:
           SAVE_TO_GIT: 'true'
         run: python3 bot.py baseline
-      - name: Varredura agendada
-        if: github.event_name == 'schedule'
-        env:
-          SAVE_TO_GIT: 'true'
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          CRON_EXPRESSION: ${{ github.event.schedule }}
-        run: |
-          if [ "$CRON_EXPRESSION" = '0,30 * * * *' ]; then
-            python3 bot.py scan
-          else
-            python3 bot.py watch
-          fi

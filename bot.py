@@ -383,6 +383,9 @@ def publish_reviewed_fast(st, now):
     return False
 
 def run(mode):
+    if os.environ.get('GITHUB_EVENT_NAME')=='schedule':
+        print('Publicação agendada direta desativada; o fluxo começa no chat.')
+        return
     if mode=='validate':
         print('Permissão de publicação confirmada para @'+Telegram().validate()+'.')
         return

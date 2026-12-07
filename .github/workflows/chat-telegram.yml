@@ -1,0 +1,22 @@
+name: Repassar notícia do chat ao Telegram
+on:
+  push:
+    branches: [main]
+    paths: ['editorial/chat-telegram/*.json']
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Validar notícia e enviar
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          BEFORE: ${{ github.event.before }}
+        run: python3 relay_chat.py
