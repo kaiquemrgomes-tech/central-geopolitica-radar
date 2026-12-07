@@ -24,30 +24,7 @@
   "facts": {},
   "last_normal": 0,
   "pending": null,
-  "pool": {
-    "br:BR:dosimetria-maioria": {
-      "claim": {
-        "codes": [
-          "BR"
-        ],
-        "family": "br",
-        "kind": "dosimetria-maioria",
-        "marker": "",
-        "sentence": "O STF formou maioria a favor da Lei da Dosimetria.",
-        "urgent": false
-      },
-      "first": 1796654717,
-      "sources": {
-        "globo": {
-          "date": 1796653025,
-          "event_at": null,
-          "label": "g1",
-          "title": "STF forma maioria pela validação da Lei da Dosimetria",
-          "url": "https://news.google.com/rss/articles/CBMirwFBVV95cUxQQjAwdW9aOFl4dUZNZ2kxcGVURUJ3Q2EzQzM5WDg1Tmg1Ukg5WkZZd2FVNjE2dlFIeVhzMzZiMXdMUHk3WXN4M0llSkl4ajJScDQwTlVEX2xqMVZqQ1hUdFdCQjFpT2ZGUTRNVlpjWXNkalVER1hVcHVJdGxZcWtCTU1IM2NiZHl3VzZvaHpITE1rMlljbU9xTHJncm1YUnZuOVoxa2p5Wi14RkhoWnI40gG-AUFVX3lxTE1uaTJKc3pMVFA3QUFLOHNZRXZRcVVGV2VNMkFfdlozMkZ3UWtJY0RmdzZzZFlIUEgycGF4YWNzeXF5Vmg0SmRHWjVOMi0tZEFmUDVhZmRQRHNnUUlwWEJIU0c4VHM4QXQxZUcyTHV4UEtISEdOU2FOVGNsTzNYUVFYV3lOVDB6U2QwNzZWNzdlSzdEemtRV0VWdmlpN20zQ3NLa3doM2tfYy1IUkVncU1kWksyeTJac3hkUUt3Unc?oc=5"
-        }
-      }
-    }
-  },
+  "pool": {},
   "receipts": [],
   "seen": {
     "00356f498f4256291701711eca138a636ce56a119726ab7a14f04dbd7f3777d3": 1796597557,
