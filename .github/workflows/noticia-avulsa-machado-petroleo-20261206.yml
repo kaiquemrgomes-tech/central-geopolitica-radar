@@ -1,0 +1,52 @@
+name: Notícia avulsa - Venezuela e acordos de petróleo
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/noticia-avulsa-machado-petroleo-20261206.yml']
+permissions:
+  contents: read
+jobs:
+  publicar:
+    if: github.run_attempt == 1 && github.run_number == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Baixar foto oficial de arquivo
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from urllib.request import build_opener, Request, HTTPRedirectHandler
+          from urllib.parse import urlsplit
+          class SameHost(HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, url):
+                  if urlsplit(url).scheme != 'https' or urlsplit(url).hostname != 'www.whitehouse.gov':
+                      raise SystemExit('Origem diferente do arquivo oficial')
+                  return super().redirect_request(req, fp, code, msg, headers, url)
+          url='https://www.whitehouse.gov/wp-content/uploads/2026/01/55043601491_8f7391aeac_o.jpg'
+          with build_opener(SameHost).open(Request(url,headers={'User-Agent':'Mozilla/5.0','Accept':'image/jpeg'}),timeout=20) as response:
+              photo=response.read(9_500_001)
+          if len(photo)>9_500_000 or photo[:3]!=bytes((255,216,255)):
+              raise SystemExit('Foto inválida ou acima do limite')
+          Path('foto-de-arquivo.jpg').write_bytes(photo)
+          PY
+      - name: Publicar com foto anexada
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from bot import Telegram
+          body = "🇺🇸⚡🇻🇪 — Segundo a <a href=\"https://www.axios.com/2026/12/06/white-house-venezuela-machado-oil\">Axios</a>, a <b>Casa Branca</b> advertiu <b>María Corina Machado</b> a não alterar os acordos petrolíferos negociados pelos EUA, que Washington considera permanentes. Gustavo Baquero, assessor da opositora, disse que um eventual governo dela revisaria os contratos, mas respeitaria os firmados legalmente. <i>Foto de arquivo: 15 de janeiro de 2026.</i>"
+          result=Telegram().call('sendPhoto', {
+              'chat_id':'@CentralGeopolitica',
+              'caption':body,
+              'parse_mode':'HTML'
+          },('photo',Path('foto-de-arquivo.jpg')))
+          mid=result.get('message_id')
+          if type(mid) is not int or mid <= 0 or not result.get('photo'):
+              raise SystemExit('Telegram não confirmou uma foto anexada')
+          print(f'MACHADO_FOTO_ID={mid}')
+          PY
