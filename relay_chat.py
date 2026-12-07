@@ -1,4 +1,5 @@
 """Relay a single approved-in-chat news item; no arbitrary code from the queue."""
+from datetime import datetime
 from html import unescape
 import json
 import os
@@ -9,6 +10,7 @@ from tempfile import TemporaryDirectory
 from urllib.error import URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, build_opener
+from zoneinfo import ZoneInfo
 
 from bot import NoRedirect, Telegram
 
@@ -81,11 +83,19 @@ def media_attachment(media, tmp):
     return kind,target
 
 
+def publication_open(now):
+    local = now.astimezone(ZoneInfo('America/Sao_Paulo'))
+    return local.hour * 60 + local.minute >= 8 * 60 + 1
+
+
 def main():
     data = json.loads(added_queue_file().read_text(encoding='utf-8'))
     body, reply = validated(data)
     with TemporaryDirectory() as tmp:
         media = media_attachment(data.get('media'), tmp)
+        if not publication_open(datetime.now(ZoneInfo('UTC'))):
+            print('RELAY_SKIPPED=quiet_hours_brasilia')
+            return
         mid = Telegram().publish(body,reply,media)
     if type(mid) is not int or mid < 1:
         raise ValueError('Sem confirmação do Telegram.')
