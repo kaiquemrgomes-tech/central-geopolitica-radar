@@ -126,5 +126,6 @@ def collect_native(now):
         except Exception:
             print(f'Fonte direta indisponível: {feed}.')
             return feed,None
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    # Limit concurrent requests; providers can throttle burst traffic.
+    with ThreadPoolExecutor(max_workers=2) as pool:
         return dict(pool.map(one, targets))
