@@ -1,6 +1,6 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, replace
+from dataclasses import asdict
 from html import unescape
 from urllib.parse import urlsplit
 from datetime import datetime, timedelta, timezone
@@ -155,7 +155,7 @@ def title_event_time(title,published):
     # Date the event, not the publication. Accept explicit relative days only
     # if they qualify an action and the outlet's own calendar date agrees.
     s=norm(title)
-    action=r'\b(?:ocorreu|aconteceu|assinou|assinaram|aprovou|aprovaram|condenou|absolveu|formou|forma|atingiu|atacou|atacaram|matou|fechou)\b'
+    action=r'\b(?:ocorreu|aconteceu|assinou|assinaram|assinam|firmaram|firmam|reduz|reduziu|corta|cortou|eleva|elevou|aumenta|aumentou|aprovou|aprovaram|condenou|absolveu|formou|forma|atingiu|atacou|atacaram|matou|fechou)\b'
     d=re.search(r'\b(?:neste|nesta|nesse|nessa) (segunda(?:-feira)?|terca(?:-feira)?|quarta(?:-feira)?|quinta(?:-feira)?|sexta(?:-feira)?|sabado|domingo)\s*\((\d{1,2})\)',s)
     if not d or not re.search(action,s) or not published: return None
     local=datetime.fromtimestamp(published,timezone(timedelta(hours=-3)))
@@ -175,8 +175,14 @@ def editorial_dates():
 def is_us_attack(c):
     return c.family=='ataque' and bool(c.codes) and c.codes[0]=='US' and c.kind=='impacto'
 
+def material_brazil(c):
+    return c.family=='br-economia' or (
+        c.family=='diplomacia' and c.kind=='acordo-defesa' and
+        'BR' in c.codes and 'transferência de tecnologia' in c.sentence
+    )
+
 def bypass_interval(c):
-    return is_us_attack(c) or (c.family=='br' and c.urgent)
+    return is_us_attack(c) or (c.family=='br' and c.urgent) or material_brazil(c)
 
 def verified_link(url):
     try:
@@ -192,33 +198,34 @@ def verified_link(url):
 
 def impact_points(c,sources):
     h=' '.join(norm(s.get('title','')) for s in sources.values())
-    strategic = c.family=='br' or c.kind in {'cessar-fogo','acordo-defesa','acordo-comercial','rota-fechada','impacto','minerais-criticos','sancoes'}
+    strategic = c.family in {'br','br-economia'} or c.kind in {'cessar-fogo','acordo-defesa','acordo-comercial','rota-fechada','impacto','minerais-criticos','sancoes'}
     central = c.family in {'br','ataque'} or bool(set(c.codes)&{'BR','US','CN','RU','IN','GB','FR','DE','IR','UA','IL','TW','JP','KR','KP','SA'})
     concrete = bool(re.search(r'\b\d+\b|\b(?:danos significativos|extensive damage|critical infrastructure)\b',h))
-    consequence = c.kind in {'cessar-fogo','rota-fechada','impacto','sancoes','acordo-defesa','impeachment','condenacao','absolvicao'}
+    consequence = material_brazil(c) or c.kind in {'cessar-fogo','rota-fechada','impacto','sancoes','acordo-defesa','impeachment','condenacao','absolvicao'}
     return sum((True,strategic,central,concrete,consequence))  # fato novo, após verificar sua data
 
 def ingest(st,feeds,archive,now,baseline=False):
     seen=st['seen']
+    new_ids=set()
     for feed,items in feeds.items():
         if items is None: continue
         first=baseline or feed not in st['baseline']
         if first: st['baseline'][feed]=now
         for a in items:
-            fresh=a.uid not in seen
+            if a.uid not in seen:
+                new_ids.add(a.uid)
+            fresh=a.uid in new_ids
             seen.setdefault(a.uid,now)
             if not fresh or first or a.date<=st['baseline'][feed] or not now-DAY<=a.date<=now+300:
                 continue
-            # Only the established institutional classifier may auto-select Brazilian RSS.
-            # Other national headlines are leads and require an editorial queue entry.
-            if feed.startswith('br_politica_'):
-                c=classify(replace(a,feed='br'))
-            elif feed.startswith('br_'):
-                continue
-            else:
-                c=classify(a)
+            c=classify(a)
             if c:
                 row=st['pool'].setdefault(c.key,dict(first=now,claim=asdict(c),sources={}))
+                if material_brazil(c):
+                    if not material_brazil(Claim(**row['claim'])):
+                        row.update(claim=asdict(c),sources={})
+                elif material_brazil(Claim(**row['claim'])):
+                    continue
                 prior=row['sources'].get(a.group)
                 if prior is None or a.date>prior['date']:
                     row['sources'][a.group]=dict(label=a.label,url=a.url,date=a.date,event_at=title_event_time(a.title,a.date),title=a.title)
@@ -255,8 +262,23 @@ def ready(st,now,checked=None,urgent_only=False,*,require_event_time=True,policy
         officials=set()
         if c.family=='br':
             officials=({'stf'} if c.kind in {'condenacao','absolvicao','dosimetria-maioria'} else {'camara','senado'}) & sources.keys()
+        domestic = material_brazil(c)
+        domestic_time = None
         if officials:
             src=sources[sorted(officials)[0]]
+        elif domestic:
+            # A separate group, a non-verbatim headline and the same explicit
+            # event date must corroborate the same claim. Rank only sources
+            # that participated in such a match.
+            pairs=[(g,v) for g,v in sources.items() if any(
+                other!=g and abs(v['date']-w['date'])<=6*3600 and
+                v.get('event_at') is not None and v['event_at']==w.get('event_at') and
+                norm(v.get('title',''))!=norm(w.get('title',''))
+                for other,w in sources.items()
+            )]
+            if not pairs: continue
+            _,src=max(pairs,key=lambda pair:pair[1]['date'])
+            domestic_time=src['event_at']
         else:
             pairs=[(g,v) for g,v in sources.items() if any(other!=g and abs(v['date']-w['date'])<=6*3600 for other,w in sources.items())]
             if not pairs: continue
@@ -266,11 +288,11 @@ def ready(st,now,checked=None,urgent_only=False,*,require_event_time=True,policy
             if c.family=='ataque' and c.kind not in {'impacto','entrada','rota'}:
                 continue
             times=[v['event_at'] for v in sources.values() if v.get('event_at') is not None]
-            reliable_time = next((t for t in sorted(set(times),reverse=True) if times.count(t)>=2),None)
+            reliable_time = domestic_time if domestic else next((t for t in sorted(set(times),reverse=True) if times.count(t)>=2),None)
             if reliable_time is None and officials:
                 reliable_time=src.get('event_at')
             record=checked.get(key)
-            if isinstance(record,dict) and isinstance(record.get('event_at'),int) and record.get('source_url','').startswith('https://'):
+            if not domestic and isinstance(record,dict) and isinstance(record.get('event_at'),int) and record.get('source_url','').startswith('https://'):
                 reliable_time=record['event_at']
             if reliable_time is None:
                 if require_event_time: continue

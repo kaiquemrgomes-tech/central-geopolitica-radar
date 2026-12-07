@@ -41,10 +41,50 @@ class Claim:
     @property
     def key(self): return self.chain+':'+self.kind
 
+def classify_brazil(s):
+    if has(r'\b(projec\w*|previs\w*|expectativ\w*|esperad\w*|se reduzir|simula\w*)\b',s):
+        return None
+    # Publish only definite rate changes with the same direction and rate in
+    # both headlines; expectations, unchanged decisions and bare rate mentions
+    # go through the reviewed queue instead.
+    econ = re.match(
+        r'(?:copom|banco central)(?: (?:do brasil|brasileiro))?\s+'
+        r'(reduz|reduziu|corta|cortou|eleva|elevou|aumenta|aumentou)\s+(?:a )?'
+        r'(?:taxa )?selic\s+para\s+(\d{1,2}(?:[,.]\d{1,2})?)\s*%', s,
+    )
+    if econ:
+        change, value = econ.groups()
+        parts = value.replace('.', ',').split(',')
+        rate = str(int(parts[0]))
+        decimals = parts[1].rstrip('0') if len(parts) > 1 else ''
+        if decimals:
+            rate += ',' + decimals
+        lower = change in {'reduz', 'reduziu', 'corta', 'cortou'}
+        direction, verb = ('reducao','reduziu') if lower else ('alta','elevou')
+        return Claim('br-economia', f'selic-{direction}-{rate}', ('BR',),
+                     f'O Banco Central {verb} a taxa Selic para {rate}% ao ano.')
+    if has(LIVE,s) or has(r'\b(ataques?|bombardeio|mis(?:sil|seis)|alvos?|destacamento|tropas?|operacao militar)\b',s):
+        return None
+    codes = tuple(k for k,(_,pat) in NAMES.items() if has(word(pat),s))
+    if len(codes) != 2 or 'BR' not in codes:
+        return None
+    partner = next(code for code in codes if code != 'BR')
+    br, other = word(NAMES['BR'][1]), word(NAMES[partner][1])
+    sign = r'\s+(?:assinam|assinaram|firmam|firmaram)\s+(?:um )?acordo (?:de cooperacao em defesa|de defesa|militar)\b'
+    if has(r'^(?:'+br+' e '+other+'|'+other+' e '+br+')'+sign,s) and has(r'\btransferencia de tecnologia\b',s):
+        return Claim('diplomacia','acordo-defesa',('BR',partner),
+                     'Os dois países assinaram um acordo de defesa sobre transferência de tecnologia.')
+    return None
+
+
 def classify(a):
     s=norm(a.title)
     if not a.group or not a.url or has(DOUBT,s): return None
-    if a.feed=='br':
+    if c := classify_brazil(s):
+        return c
+    if a.feed.startswith(('br_economia_', 'br_defesa_')):
+        return None  # Other domestic leads require the existing reviewed queue.
+    if a.feed=='br' or a.feed.startswith('br_politica_'):
         if has(r'\b(stf|supremo)\b.*\b(formou|forma|atinge|atingiu)\b.*\bmaioria\b.*\b(dosimetria)\b',s) and has(r'\b(valida\w*|favor|constitucionalidade)\b',s):
             return Claim('br','dosimetria-maioria',('BR',),'O STF formou maioria a favor da Lei da Dosimetria.',False)
         if has(r'\b(stf|supremo)\b.*\bconden(?:a|ou)\b.*\b(golpe|trama golpista)\b',s):
@@ -111,6 +151,8 @@ def render(c,source,landmark=False):
         out+=f'Após ataque de <b>{names[0]}</b> contra <b>{names[1]}</b>: '+html.escape(c.sentence)
     elif c.family=='br':
         out+=html.escape(c.sentence).replace('STF','<b>STF</b>').replace('presidente da República','<b>presidente da República</b>').replace('Legislativo brasileiro','<b>Legislativo brasileiro</b>')
+    elif c.family=='br-economia':
+        out+=re.sub(r'(Banco Central|\d+(?:,\d+)?%)',r'<b>\1</b>',html.escape(c.sentence))
     else:
         out+='<b>'+' e '.join(names)+'</b>: '+html.escape(c.sentence)
     if not source.get('url'):
