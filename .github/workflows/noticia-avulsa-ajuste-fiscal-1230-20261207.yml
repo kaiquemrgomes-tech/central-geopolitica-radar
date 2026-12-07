@@ -1,0 +1,39 @@
+name: Publicação das 12h30 — ajuste fiscal
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/noticia-avulsa-ajuste-fiscal-1230-20261207.yml']
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: github.run_attempt == 1 && github.run_number == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Aguardar 12h30 de Brasília
+        run: |
+          python3 - <<'PY'
+          import datetime, time
+          target = datetime.datetime.fromisoformat('2026-12-07T12:30:00-03:00').timestamp()
+          remaining = target - time.time()
+          if remaining > 480 or remaining < -720:
+              raise SystemExit('Fora da janela de envio programada.')
+          while time.time() < target:
+              time.sleep(max(0, min(30, target - time.time())))
+          PY
+      - name: Publicar notícia verificada
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          from bot import Telegram
+          text = "🇧🇷 — O governo confirmou para as <b>15h desta segunda (7)</b> a apresentação da nova etapa do <a href=\"https://www.cnnbrasil.com.br/economia/money/macroeconomia/governo-confirma-apresentacao-de-plano-fiscal-na-tarde-desta-segunda-7/\">ajuste fiscal</a>. Participarão <b>Dario Durigan</b>, <b>Bruno Moretti</b> e <b>Luiz Carlos Trabuco</b>, anunciado para a Fazenda. Segundo a CNN Brasil, o pacote deve propor redução das emendas parlamentares e limites para despesas obrigatórias. O Planalto afirma que não vai cortar benefícios sociais."
+          msg = Telegram().publish(text)
+          if type(msg) is not int or msg < 1:
+              raise SystemExit('Publicação não confirmada.')
+          print(f'AJUSTE_FISCAL_ID={msg}')
+          PY
