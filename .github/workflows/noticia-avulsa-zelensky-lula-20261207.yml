@@ -1,0 +1,28 @@
+name: Publicação avulsa — Zelensky e mediação brasileira
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/noticia-avulsa-zelensky-lula-20261207.yml']
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: github.run_attempt == 1 && github.run_number == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Publicar notícia verificada
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          from bot import Telegram
+          text = "🇺🇦🇧🇷🇷🇺 — <b>Volodymyr Zelensky</b> disse ao <a href=\"https://www.cnnbrasil.com.br/internacional/zelensky-afirma-que-aceitaria-encontro-com-putin-mediado-por-lula/\">Fantástico</a>, em entrevista exibida no domingo (6), que aceitaria se reunir com <b>Vladimir Putin</b> se <b>Lula</b> organizasse o encontro. O presidente ucraniano descartou ceder o <b>Donbass</b> em um eventual acordo de paz. Procurados pela Reuters, o Planalto e o Itamaraty não responderam de imediato."
+          msg = Telegram().publish(text)
+          if type(msg) is not int or msg < 1:
+              raise SystemExit('Publicação não confirmada.')
+          print(f'ZELENSKY_MEDIACAO_ID={msg}')
+          PY
