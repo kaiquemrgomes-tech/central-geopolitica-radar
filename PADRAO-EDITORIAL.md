@@ -33,3 +33,5 @@ Na fila rápida use `scope: internacional` ou `scope: defesa-internacional` e `m
 ## Exilenova+
 
 O canal público `https://t.me/s/exilenova_plus` é fonte complementar para consulta retrospectiva sobre ataques ucranianos de grande impacto já ocorridos na Rússia. O radar faz uma checagem na rodada normal, considera só notas de efeitos posteriores publicadas há pelo menos três horas e registra somente uma contagem, sem baixar vídeo, expor links de ocorrências, repetir dados operacionais ou publicar a partir do feed. O horário do post não é o horário do fato: a pauta e a mídia ainda passam pela revisão editorial. Quando o registro visual do mesmo acontecimento for verificado e autorizado, anexá-lo diretamente, sem cartão, na fila revisada. Não apresentar atribuição, impacto ou dano deduzidos apenas da legenda ou da imagem. Não tratar um repost como confirmação independente.
+
+A Axios (`axios.com`) integra as fontes internacionais autorizadas, inclusive para diplomacia e energia. Atribuir apurações com fontes anônimas e não contar matérias que apenas reproduzem a Axios como confirmação independente.

@@ -59,6 +59,7 @@ BRAZIL_QUERIES = {
 BRAZIL_QUERIES['br_defesa_caiafa'] = ('"Caiafa Master" (Brasil OR defesa) when:1d','pt-BR','BR','BR:pt-419')
 
 PUBLISHERS = {
+ 'axios.com':('axios','Axios'),
  'piaui.folha.uol.com.br':('piaui','Revista Piauí'),
  'einvestidor.estadao.com.br':('estadao','Estadão E-Investidor'),
  'metropoles.com':('metropoles','Metrópoles'), 'gazetadopovo.com.br':('gazeta','Gazeta do Povo'),
