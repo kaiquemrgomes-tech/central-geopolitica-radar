@@ -85,7 +85,8 @@ def media_attachment(media, tmp):
 
 def publication_open(now):
     local = now.astimezone(ZoneInfo('America/Sao_Paulo'))
-    return local.hour * 60 + local.minute >= 8 * 60 + 1
+    minutes = local.hour * 60 + local.minute
+    return 8 * 60 + 1 <= minutes < 23 * 60
 
 
 def main():
