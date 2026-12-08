@@ -47,13 +47,13 @@ def validated(data):
     if identifier is not True:
         raise ValueError('Sem comprovante de entrega no chat.')
     body = data.get('html')
-    if not isinstance(body, str) or any(x in body for x in '\r\n') or not re.match(r'^[\U0001F1E6-\U0001F1FF]{2}',body):
+    if not isinstance(body, str) or '\r' in body or not re.match(r'^[\U0001F1E6-\U0001F1FF]{2}',body):
         raise ValueError('Formato de notícia inválido.')
     links = re.findall(r'<a href="([^"<>]+)">', body)
     if len(links) > 1 or any(urlsplit(unescape(url)).scheme != 'https' or not urlsplit(unescape(url)).netloc for url in links):
         raise ValueError('Link inválido.')
     visible = re.sub(r'</?(?:b|a)>|<a href="[^"<>]+">', '', body)
-    if '<' in visible or '>' in visible or len(unescape(visible).encode('utf-16-le'))//2 > 600:
+    if '<' in visible or '>' in visible or len(unescape(visible).encode('utf-16-le'))//2 > (1000 if data.get('media') else 4000):
         raise ValueError('Texto fora do formato.')
     reply = data.get('reply_to')
     if reply is not None and (type(reply) is not int or reply < 1):
