@@ -1,10 +1,11 @@
 import os, time, sqlite3, logging
 import requests
-from detector import classify,normalize,facts
+from detector import classify,normalize,facts,is_advertisement
 logging.basicConfig(level=logging.INFO)
 TOKEN=os.environ["HARP_BOT_TOKEN"]
 DRY=os.getenv("HARP_DRY_RUN","true").lower()!="false"
 SEM=os.getenv("HARP_SEMANTIC_DELETE","false").lower()=="true"
+AD_TERMS=tuple(x.strip() for x in os.getenv("HARP_PROTECTED_AD_TERMS","").split(",") if x.strip())
 db=sqlite3.connect(os.getenv("HARP_DB","harp.sqlite"))
 db.executescript("""
 CREATE TABLE IF NOT EXISTS posts(chat INTEGER,id INTEGER,stamp INTEGER,body TEXT,protected INTEGER,PRIMARY KEY(chat,id));
@@ -39,7 +40,7 @@ def handle(update,bot_id):
     chat=m["chat"]["id"]; mid=m["message_id"]; stamp=m["date"]; body=m.get("text","")
     if m["chat"]["type"]!="channel" or time.time()-stamp>43200: return
     # Only text-only posts; preserve replies, media, and explicitly protected posts.
-    protected=int(not body or any(k in m for k in ("reply_to_message","external_reply","media_group_id","photo","video","document","animation","audio","voice","link_preview_options")) or "#harp_proteger" in body.casefold())
+    protected=int(is_advertisement(m,AD_TERMS) or not body or any(k in m for k in ("reply_to_message","external_reply","media_group_id","photo","video","document","animation","audio","voice","link_preview_options")) or "#harp_proteger" in body.casefold())
     if update.get("edited_channel_post"):
         db.execute("INSERT OR REPLACE INTO posts VALUES(?,?,?,?,?)",(chat,mid,stamp,body,1)); return
     member=api("getChatMember",chat_id=chat,user_id=bot_id)
@@ -47,6 +48,7 @@ def handle(update,bot_id):
     rows=db.execute("SELECT id,body FROM posts WHERE chat=? AND stamp BETWEEN ? AND ? AND id<? AND protected=0 ORDER BY id",(chat,stamp-43200,stamp,mid)).fetchall()
     if not protected:
         for original,old in rows:
+            if is_advertisement({"text":old},AD_TERMS): continue
             if not (normalize(old)==normalize(body) or (SEM and semantic(old,body))): continue
             # Bot API cannot reliably re-fetch arbitrary posts or inspect every pinned post.
             # Require manual review for all candidates; no deletion without explicit opt-in.
