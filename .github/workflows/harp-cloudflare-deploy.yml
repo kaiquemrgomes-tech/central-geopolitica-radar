@@ -1,0 +1,72 @@
+name: Deploy HARP Cloudflare
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'harp-cloudflare/**'
+      - '.github/workflows/harp-cloudflare-deploy.yml'
+permissions:
+  contents: read
+concurrency:
+  group: harp-cloudflare-deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: harp-cloudflare
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      HARP_BOT_TOKEN: ${{ secrets.HARP_BOT_TOKEN }}
+      HARP_WEBHOOK_SECRET: ${{ secrets.HARP_WEBHOOK_SECRET }}
+      HARP_ADMIN_SECRET: ${{ secrets.HARP_ADMIN_SECRET }}
+      WORKER_URL: ${{ vars.HARP_WORKER_URL }}
+      DRY_RUN: ${{ vars.HARP_DRY_RUN || 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate configuration
+        run: |
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID HARP_BOT_TOKEN HARP_WEBHOOK_SECRET HARP_ADMIN_SECRET WORKER_URL; do
+            if [ -z "${!name}" ]; then echo "::error::Missing configuration: $name"; exit 1; fi
+          done
+          [[ "$HARP_WEBHOOK_SECRET" =~ ^[A-Za-z0-9_-]{32,256}$ ]] || exit 1
+          [[ "$DRY_RUN" == true || "$DRY_RUN" == false ]] || exit 1
+          [[ "$WORKER_URL" =~ ^https://harp-antiduplicatas\.[a-z0-9-]+\.workers\.dev/?$ ]] || exit 1
+      - run: npm install --no-audit --no-fund
+      - run: node --check src/index.mjs && npm test
+      - name: Provision database
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request
+          base="https://api.cloudflare.com/client/v4/accounts/"+os.environ["CLOUDFLARE_ACCOUNT_ID"]+"/d1/database"
+          def request(url,data=None):
+              req=urllib.request.Request(url,data=json.dumps(data).encode() if data else None,headers={"Authorization":"Bearer "+os.environ["CLOUDFLARE_API_TOKEN"],"Content-Type":"application/json"})
+              with urllib.request.urlopen(req,timeout=30) as r: j=json.load(r)
+              if not j["success"]: raise RuntimeError("D1 API failed")
+              return j["result"]
+          rows=request(base+"?name=harp-db")
+          db=next((x for x in rows if x["name"]=="harp-db"),None)
+          if db is None: db=request(base,{"name":"harp-db"})
+          with open("wrangler.toml","a") as f:
+              f.write('\n[[d1_databases]]\nbinding = "DB"\ndatabase_name = "harp-db"\ndatabase_id = "'+db["uuid"]+'"\n')
+          PY
+          sed -i "s/HARP_DRY_RUN = \"true\"/HARP_DRY_RUN = \"$DRY_RUN\"/" wrangler.toml
+          npx wrangler d1 execute harp-db --remote --file=schema.sql
+      - name: Publish Worker and encrypted secrets
+        run: |
+          python3 - <<'PY' > "$RUNNER_TEMP/harp-secrets.json"
+          import os,json
+          print(json.dumps({k:os.environ[k] for k in ("HARP_BOT_TOKEN","HARP_WEBHOOK_SECRET","HARP_ADMIN_SECRET")}))
+          PY
+          trap 'rm -f "$RUNNER_TEMP/harp-secrets.json"' EXIT
+          npx wrangler deploy
+          npx wrangler secret bulk "$RUNNER_TEMP/harp-secrets.json"
+      - name: Verify and register webhook
+        run: |
+          curl --fail --silent --show-error --retry 5 --retry-all-errors "${WORKER_URL%/}/health" | python3 -c 'import sys,json; assert json.load(sys.stdin)["configured"]'
+          curl --fail --silent --show-error --retry 3 --retry-all-errors -X POST -H "Authorization: Bearer $HARP_ADMIN_SECRET" "${WORKER_URL%/}/setup" | python3 -c 'import sys,json; assert json.load(sys.stdin)["ok"]'
