@@ -1,0 +1,10 @@
+import test from "node:test";import assert from "node:assert/strict";import {protectedPost,signature,facts,similarity} from "../src/detector.mjs";
+test("Magfi hidden links",()=>assert.equal(protectedPost({text:"Confira",entities:[{url:"https://magfi.example"}]}),true));
+test("ads captions",()=>assert.equal(protectedPost({caption:"Parceria paga",photo:[]}),true));
+test("normal media caption",()=>assert.equal(protectedPost({caption:"FAB recebe avião",photo:[]}),false));
+test("changed figures",()=>assert.notEqual(facts("10 feridos"),facts("20 feridos")));
+test("same caption",()=>assert.equal(signature({caption:"Notícia A"}),signature({text:"notícia a"})));
+test("different hidden links",()=>assert.notEqual(signature({text:"Notícia",entities:[{url:"https://a.example"}]}),signature({text:"Notícia",entities:[{url:"https://b.example"}]})));
+test("album protected",()=>assert.equal(protectedPost({caption:"Notícia",media_group_id:"123"}),true));
+test("custom ad",()=>assert.equal(protectedPost({text:"Marca X"},"Marca X"),true));
+test("word overlap",()=>assert.equal(similarity("a b c","a b c"),1));
