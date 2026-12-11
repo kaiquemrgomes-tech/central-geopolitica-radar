@@ -1,0 +1,15 @@
+name = "harp-antiduplicatas"
+main = "src/index.mjs"
+compatibility_date = "2026-12-11"
+[vars]
+HARP_DRY_RUN = "true"
+HARP_SEMANTIC = "true"
+[ai]
+binding = "AI"
+[triggers]
+crons = ["0 * * * *"]
+# Add D1 binding DB in dashboard, or uncomment after creating database:
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "harp-db"
+# database_id = "YOUR_DATABASE_ID"
